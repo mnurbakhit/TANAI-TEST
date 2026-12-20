@@ -1,0 +1,237 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Trusted administrator marker document keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private student or administrator profile containing PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "school": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "grade": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "school", "grade", "role", "createdAt", "updatedAt"]
+    },
+    "Quiz": {
+      "title": "Quiz or Olympiad Exam",
+      "description": "Custom quiz or locked fullscreen Olympiad exam configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "subject": {
+          "type": "string",
+          "enum": ["Mathematics", "Physics", "Informatics", "Chemistry", "Biology", "General"]
+        },
+        "mode": { "type": "string", "enum": ["quiz", "exam"] },
+        "difficulty": { "type": "string", "enum": ["Regional", "National", "International"] },
+        "durationMinutes": { "type": "number", "description": "Duration in minutes (1 to 240)." },
+        "passingScore": { "type": "number", "description": "Passing threshold percentage (0 to 100)." },
+        "questionCount": { "type": "number", "description": "Total number of questions (0 to 100)." },
+        "totalPoints": { "type": "number", "description": "Sum of points across questions (0 to 10000)." },
+        "isPublished": { "type": "boolean" },
+        "isOfficial": { "type": "boolean" },
+        "shuffleQuestions": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "description",
+        "subject",
+        "mode",
+        "difficulty",
+        "durationMinutes",
+        "passingScore",
+        "questionCount",
+        "totalPoints",
+        "isPublished",
+        "isOfficial",
+        "shuffleQuestions",
+        "createdBy",
+        "creatorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Individual quiz or Olympiad problem belonging to a quiz.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number", "description": "Display order index (0 to 200)." },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "type": { "type": "string", "enum": ["mcq", "short", "numeric"] },
+        "options": { "type": "array", "description": "Up to 6 answer choices for MCQ questions." },
+        "correctAnswer": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "points": { "type": "number", "description": "Point value (1 to 100)." },
+        "explanation": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "quizId",
+        "order",
+        "prompt",
+        "type",
+        "options",
+        "correctAnswer",
+        "points",
+        "explanation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Attempt": {
+      "title": "Exam or Quiz Attempt",
+      "description": "Student attempt with instant grading outcome and fullscreen integrity tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subject": {
+          "type": "string",
+          "enum": ["Mathematics", "Physics", "Informatics", "Chemistry", "Biology", "General"]
+        },
+        "mode": { "type": "string", "enum": ["quiz", "exam"] },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "timed_out"] },
+        "durationLimitSec": { "type": "number" },
+        "timeSpentSec": { "type": "number" },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "percentage": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "correctCount": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "tabSwitchCount": { "type": "number" },
+        "fullscreenExitAttempts": { "type": "number" },
+        "answers": { "type": "object" },
+        "correctMap": { "type": "object" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "quizId",
+        "quizOwnerId",
+        "quizTitle",
+        "subject",
+        "mode",
+        "userId",
+        "userName",
+        "status",
+        "durationLimitSec",
+        "timeSpentSec",
+        "score",
+        "maxScore",
+        "percentage",
+        "passed",
+        "correctCount",
+        "totalQuestions",
+        "tabSwitchCount",
+        "fullscreenExitAttempts",
+        "answers",
+        "correctMap",
+        "startedAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "Publicly visible non-PII Olympiad standings summary per student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "school": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "isPublic": { "type": "boolean" },
+        "totalPoints": { "type": "number" },
+        "examsTaken": { "type": "number" },
+        "bestPercentage": { "type": "number" },
+        "totalCorrect": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "school",
+        "isPublic",
+        "totalPoints",
+        "examsTaken",
+        "bestPercentage",
+        "totalCorrect",
+        "totalQuestions",
+        "updatedAt"
+      ]
+    },
+    "SeedMeta": {
+      "title": "Seed Meta",
+      "description": "Sentinel record preventing duplicate sample Olympiad pack writes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "packName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "loadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "loadedBy", "packName", "loadedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator privilege markers."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles containing email and role."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Custom quizzes and locked fullscreen Olympiad exams."
+    },
+    "/quizzes/{quizId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Questions belonging to a quiz or exam."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Student quiz and exam attempts with instant grading results."
+    },
+    "/leaderboard/{uid}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Non-PII Olympiad standings aggregated per student."
+    },
+    "/seedMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "One-time sample Olympiad pack seed flag."
+    }
+  }
+}

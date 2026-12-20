@@ -1,0 +1,470 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Primitives & Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'nurbakhithacker@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSubject(val) {
+      return val is string && val in ['Mathematics', 'Physics', 'Informatics', 'Chemistry', 'Biology', 'General'];
+    }
+
+    function isValidMode(val) {
+      return val is string && val in ['quiz', 'exam'];
+    }
+
+    function isValidDifficulty(val) {
+      return val is string && val in ['Regional', 'National', 'International'];
+    }
+
+    function isValidQuestionType(val) {
+      return val is string && val in ['mcq', 'short', 'numeric'];
+    }
+
+    function isValidAttemptStatus(val) {
+      return val is string && val in ['in_progress', 'submitted', 'timed_out'];
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'school', 'grade', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'school', 'grade', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.school is string && data.school.size() <= 120
+        && data.grade is string && data.grade.size() <= 40
+        && data.role is string && data.role in ['student', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuiz(data, quizId) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'subject', 'mode', 'difficulty',
+          'durationMinutes', 'passingScore', 'questionCount', 'totalPoints',
+          'isPublished', 'isOfficial', 'shuffleQuestions',
+          'createdBy', 'creatorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'description', 'subject', 'mode', 'difficulty',
+          'durationMinutes', 'passingScore', 'questionCount', 'totalPoints',
+          'isPublished', 'isOfficial', 'shuffleQuestions',
+          'createdBy', 'creatorName', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == quizId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 1000
+        && isValidSubject(data.subject)
+        && isValidMode(data.mode)
+        && isValidDifficulty(data.difficulty)
+        && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 240
+        && data.passingScore is number && data.passingScore >= 0 && data.passingScore <= 100
+        && data.questionCount is number && data.questionCount >= 0 && data.questionCount <= 100
+        && data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 10000
+        && data.isPublished is bool
+        && data.isOfficial is bool
+        && data.shuffleQuestions is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOptionsList(opts, qType) {
+      return opts is list
+        && opts.size() <= 6
+        && (
+          (qType == 'mcq' && opts.size() >= 2 && opts[0] is string && opts[1] is string)
+          || (qType != 'mcq' && (opts.size() == 0 || opts[0] is string))
+        );
+    }
+
+    function isValidQuestion(data, quizId, questionId) {
+      return data.keys().hasAll([
+          'id', 'quizId', 'order', 'prompt', 'type', 'options',
+          'correctAnswer', 'points', 'explanation', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'order', 'prompt', 'type', 'options',
+          'correctAnswer', 'points', 'explanation', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == questionId
+        && data.quizId is string && isValidId(data.quizId) && data.quizId == quizId
+        && data.order is number && data.order >= 0 && data.order <= 200
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2000
+        && isValidQuestionType(data.type)
+        && isValidOptionsList(data.options, data.type)
+        && data.correctAnswer is string && data.correctAnswer.size() >= 1 && data.correctAnswer.size() <= 300
+        && data.points is number && data.points >= 1 && data.points <= 100
+        && data.explanation is string && data.explanation.size() <= 1500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttempt(data, attemptId) {
+      return data.keys().hasAll([
+          'id', 'quizId', 'quizOwnerId', 'quizTitle', 'subject', 'mode',
+          'userId', 'userName', 'status', 'durationLimitSec', 'timeSpentSec',
+          'score', 'maxScore', 'percentage', 'passed', 'correctCount', 'totalQuestions',
+          'tabSwitchCount', 'fullscreenExitAttempts', 'answers', 'correctMap',
+          'startedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'quizOwnerId', 'quizTitle', 'subject', 'mode',
+          'userId', 'userName', 'status', 'durationLimitSec', 'timeSpentSec',
+          'score', 'maxScore', 'percentage', 'passed', 'correctCount', 'totalQuestions',
+          'tabSwitchCount', 'fullscreenExitAttempts', 'answers', 'correctMap',
+          'startedAt', 'updatedAt', 'submittedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == attemptId
+        && data.quizId is string && isValidId(data.quizId)
+        && data.quizOwnerId is string && isValidId(data.quizOwnerId)
+        && data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 140
+        && isValidSubject(data.subject)
+        && isValidMode(data.mode)
+        && data.userId is string && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && isValidAttemptStatus(data.status)
+        && data.durationLimitSec is number && data.durationLimitSec >= 60 && data.durationLimitSec <= 14400
+        && data.timeSpentSec is number && data.timeSpentSec >= 0 && data.timeSpentSec <= 14400
+        && data.score is number && data.score >= 0 && data.score <= 10000
+        && data.maxScore is number && data.maxScore >= 0 && data.maxScore <= 10000
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.passed is bool
+        && data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 100
+        && data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 100
+        && data.tabSwitchCount is number && data.tabSwitchCount >= 0 && data.tabSwitchCount <= 500
+        && data.fullscreenExitAttempts is number && data.fullscreenExitAttempts >= 0 && data.fullscreenExitAttempts <= 500
+        && data.answers is map && data.answers.size() <= 100
+        && data.correctMap is map && data.correctMap.size() <= 100
+        && data.startedAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('submittedAt' in data) || data.submittedAt is timestamp);
+    }
+
+    function isValidLeaderboardEntry(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'school', 'isPublic',
+          'totalPoints', 'examsTaken', 'bestPercentage',
+          'totalCorrect', 'totalQuestions', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'school', 'isPublic',
+          'totalPoints', 'examsTaken', 'bestPercentage',
+          'totalCorrect', 'totalQuestions', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.school is string && data.school.size() <= 120
+        && data.isPublic == true
+        && data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 1000000
+        && data.examsTaken is number && data.examsTaken >= 0 && data.examsTaken <= 10000
+        && data.bestPercentage is number && data.bestPercentage >= 0 && data.bestPercentage <= 100
+        && data.totalCorrect is number && data.totalCorrect >= 0 && data.totalCorrect <= 100000
+        && data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeedMeta(data, metaId) {
+      return data.keys().hasAll(['id', 'loadedBy', 'packName', 'loadedAt'])
+        && data.keys().hasOnly(['id', 'loadedBy', 'packName', 'loadedAt'])
+        && data.id is string && isValidId(data.id) && data.id == metaId
+        && data.loadedBy is string && isValidId(data.loadedBy)
+        && data.packName is string && data.packName.size() >= 1 && data.packName.size() <= 100
+        && data.loadedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Relational Helpers
+    // ---------------------------------------------------------
+    function parentQuiz(quizId) {
+      return get(/databases/$(database)/documents/quizzes/$(quizId)).data;
+    }
+
+    function quizExists(quizId) {
+      return exists(/databases/$(database)/documents/quizzes/$(quizId));
+    }
+
+    function isQuizOwner(quizId) {
+      return quizExists(quizId) && parentQuiz(quizId).createdBy == request.auth.uid;
+    }
+
+    function canReadQuizQuestions(quizId) {
+      return isSignedIn() && quizExists(quizId) && (
+        parentQuiz(quizId).isPublished == true ||
+        parentQuiz(quizId).createdBy == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    // /admins/{uid}
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(uid)
+        && isValidAdminRecord(incoming(), uid)
+        && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    // /users/{uid} — Private PII Isolated
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().email == request.auth.token.email
+        && (incoming().role == 'student' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'school', 'grade', 'role', 'updatedAt']))
+          || (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'school', 'grade', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // /quizzes/{quizId}
+    match /quizzes/{quizId} {
+      allow get: if isSignedIn() && isValidId(quizId) && (
+        existing().isPublished == true || existing().createdBy == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.isPublished == true || resource.data.createdBy == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(quizId)
+        && isValidQuiz(incoming(), quizId)
+        && incoming().createdBy == request.auth.uid
+        && (incoming().isOfficial == false || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(quizId)
+        && isValidQuiz(incoming(), quizId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'subject', 'mode', 'difficulty',
+            'durationMinutes', 'passingScore', 'questionCount', 'totalPoints',
+            'isPublished', 'isOfficial', 'shuffleQuestions', 'creatorName', 'updatedAt'
+          ]))
+          || (existing().createdBy == request.auth.uid
+            && incoming().isOfficial == existing().isOfficial
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'subject', 'mode', 'difficulty',
+              'durationMinutes', 'passingScore', 'questionCount', 'totalPoints',
+              'isPublished', 'shuffleQuestions', 'creatorName', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerified() && isValidId(quizId) && (
+        existing().createdBy == request.auth.uid || isAdmin()
+      );
+
+      // /quizzes/{quizId}/questions/{questionId} — Master Gate
+      match /questions/{questionId} {
+        allow get: if isSignedIn() && isValidId(quizId) && isValidId(questionId) && canReadQuizQuestions(quizId);
+        allow list: if isSignedIn() && isValidId(quizId) && canReadQuizQuestions(quizId);
+        allow create: if isVerified()
+          && isValidId(quizId)
+          && isValidId(questionId)
+          && isValidQuestion(incoming(), quizId, questionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isQuizOwner(quizId) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(quizId)
+          && isValidId(questionId)
+          && isValidQuestion(incoming(), quizId, questionId)
+          && incoming().id == existing().id
+          && incoming().quizId == existing().quizId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isQuizOwner(quizId) || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'prompt', 'type', 'options', 'correctAnswer', 'points', 'explanation', 'updatedAt'
+          ]);
+        allow delete: if isVerified()
+          && isValidId(quizId)
+          && isValidId(questionId)
+          && (isQuizOwner(quizId) || isAdmin());
+      }
+    }
+
+    // /attempts/{attemptId} — Terminal State Locked
+    match /attempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId) && (
+        existing().userId == request.auth.uid ||
+        existing().quizOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.quizOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(attemptId)
+        && isValidAttempt(incoming(), attemptId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'in_progress'
+        && !('submittedAt' in incoming())
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time
+        && quizExists(incoming().quizId)
+        && incoming().quizOwnerId == parentQuiz(incoming().quizId).createdBy
+        && (
+          parentQuiz(incoming().quizId).isPublished == true ||
+          parentQuiz(incoming().quizId).createdBy == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isVerified()
+        && isValidId(attemptId)
+        && isValidAttempt(incoming(), attemptId)
+        && incoming().id == existing().id
+        && incoming().quizId == existing().quizId
+        && incoming().quizOwnerId == existing().quizOwnerId
+        && incoming().userId == existing().userId
+        && incoming().startedAt == existing().startedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Terminal State Lock: once submitted or timed_out, no student edits allowed
+            existing().userId == request.auth.uid
+            && existing().status == 'in_progress'
+            && (
+              // Action: Autosave draft progress / integrity counters
+              (incoming().status == 'in_progress'
+                && !('submittedAt' in incoming())
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'answers', 'tabSwitchCount', 'fullscreenExitAttempts', 'timeSpentSec', 'updatedAt'
+                ]))
+              // Action: Finalize submission or countdown timeout
+              || (incoming().status in ['submitted', 'timed_out']
+                && 'submittedAt' in incoming()
+                && incoming().submittedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'answers', 'correctMap', 'score', 'maxScore', 'percentage',
+                  'passed', 'correctCount', 'totalQuestions', 'timeSpentSec',
+                  'tabSwitchCount', 'fullscreenExitAttempts', 'submittedAt', 'updatedAt'
+                ]))
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(attemptId);
+    }
+
+    // /leaderboard/{uid} — Public-to-signed-in Non-PII Standings
+    match /leaderboard/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (existing().isPublic == true || isOwner(uid) || isAdmin());
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerified()
+        && isValidId(uid)
+        && (isOwner(uid) || isAdmin())
+        && isValidLeaderboardEntry(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidLeaderboardEntry(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'school', 'isPublic', 'totalPoints', 'examsTaken',
+            'bestPercentage', 'totalCorrect', 'totalQuestions', 'updatedAt'
+          ]))
+          || (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'school', 'totalPoints', 'examsTaken',
+            'bestPercentage', 'totalCorrect', 'totalQuestions', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // /seedMeta/{metaId} — One-time sample pack sentinel
+    match /seedMeta/{metaId} {
+      allow get: if isSignedIn() && isValidId(metaId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(metaId)
+        && isValidSeedMeta(incoming(), metaId)
+        && incoming().loadedBy == request.auth.uid
+        && incoming().loadedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(metaId);
+    }
+  }
+}

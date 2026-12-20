@@ -1,0 +1,6 @@
+{
+  "name": "Olympiad Arena",
+  "description": "Student Olympiad testing platform with custom quiz authoring, instant grading, real-time Firestore records, locked fullscreen exam mode, and standings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
