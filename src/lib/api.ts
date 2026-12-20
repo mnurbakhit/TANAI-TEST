@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -17,7 +18,9 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import type {
   Attempt,
   AttemptStatus,
+  ChatMessage,
   LeaderboardEntry,
+  OlympiadRegistration,
   Question,
   Quiz,
   QuizDraft,
@@ -80,17 +83,20 @@ export async function ensureUserProfile(firebaseUser: FirebaseUser): Promise<Use
 
 export async function updateUserProfile(
   uid: string,
-  updates: { displayName: string; school: string; grade: string },
+  updates: { displayName: string; school: string; grade: string; rdCode?: string },
 ): Promise<UserProfile> {
-  const displayName = clampStr(updates.displayName || 'Student', LIMITS.DISPLAY_NAME_MAX);
+  const displayName = clampStr(updates.displayName || 'Сурагч', LIMITS.DISPLAY_NAME_MAX);
   const school = clampStr(updates.school, LIMITS.SCHOOL_MAX);
   const grade = clampStr(updates.grade, LIMITS.GRADE_MAX);
+  const rdCode =
+    updates.rdCode !== undefined ? clampStr(updates.rdCode.toUpperCase(), LIMITS.RD_CODE_MAX) : undefined;
 
   try {
     await updateDoc(doc(db, 'users', uid), {
       displayName,
       school,
       grade,
+      ...(rdCode !== undefined ? { rdCode } : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -550,4 +556,98 @@ export async function loadSampleOlympiadPack(profile: UserProfile, isAdmin: bool
   }
 
   return SAMPLE_OLYMPIAD_PACK.length;
+}
+
+export function subscribeChatMessages(
+  onData: (messages: ChatMessage[]) => void,
+  onError: (err: unknown) => void,
+): () => void {
+  const q = query(
+    collection(db, 'chatMessages'),
+    where('channel', '==', 'general'),
+    orderBy('createdAt', 'asc'),
+    limit(80),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => d.data() as ChatMessage));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'chatMessages');
+      } catch (wrapped) {
+        onError(wrapped);
+      }
+    },
+  );
+}
+
+export async function sendChatMessage(params: {
+  profile: UserProfile;
+  role: 'student' | 'teacher' | 'admin';
+  text: string;
+}): Promise<void> {
+  const msgId = makeSafeId('msg');
+  const cleanText = clampStr(params.text, LIMITS.CHAT_TEXT_MAX);
+  if (!cleanText) return;
+  try {
+    await setDoc(doc(db, 'chatMessages', msgId), {
+      id: msgId,
+      channel: 'general',
+      senderId: params.profile.uid,
+      senderName: clampStr(params.profile.displayName, LIMITS.DISPLAY_NAME_MAX),
+      senderRole: params.role,
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `chatMessages/${msgId}`);
+  }
+}
+
+export async function fetchMyOlympiadRegistrations(uid: string): Promise<OlympiadRegistration[]> {
+  try {
+    const q = query(
+      collection(db, 'olympiadRegistrations'),
+      where('userId', '==', uid),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as OlympiadRegistration);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'olympiadRegistrations');
+  }
+}
+
+export async function registerForOlympiad(params: {
+  olympiadId: string;
+  olympiadTitle: string;
+  profile: UserProfile;
+}): Promise<OlympiadRegistration> {
+  const regId = `${params.profile.uid}_${params.olympiadId}`.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, LIMITS.ID_MAX);
+  const payload = {
+    id: regId,
+    olympiadId: params.olympiadId,
+    olympiadTitle: clampStr(params.olympiadTitle, LIMITS.QUIZ_TITLE_MAX),
+    userId: params.profile.uid,
+    userName: clampStr(params.profile.displayName, LIMITS.DISPLAY_NAME_MAX),
+    rdCode: clampStr(params.profile.rdCode || '', LIMITS.RD_CODE_MAX),
+    registeredAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'olympiadRegistrations', regId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `olympiadRegistrations/${regId}`);
+  }
+  const snap = await getDoc(doc(db, 'olympiadRegistrations', regId));
+  return snap.data() as OlympiadRegistration;
+}
+
+export async function cancelOlympiadRegistration(regId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'olympiadRegistrations', regId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `olympiadRegistrations/${regId}`);
+  }
 }

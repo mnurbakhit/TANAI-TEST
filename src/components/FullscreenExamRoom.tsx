@@ -11,7 +11,7 @@ import {
   Send,
   ShieldAlert,
 } from 'lucide-react';
-import type { Attempt, Question, Quiz } from '../types/olympiad';
+import { SUBJECT_LABELS, type Attempt, type Question, type Quiz } from '../types/olympiad';
 import { formatDuration } from '../lib/validation';
 
 interface FullscreenExamRoomProps {
@@ -82,7 +82,6 @@ export function FullscreenExamRoom({
     [onFinalize, totalDurationSec],
   );
 
-  // Monotonic countdown timer — auto-submits when reaching 00:00
   useEffect(() => {
     const id = window.setInterval(() => {
       const elapsed = Math.floor((Date.now() - startedAtMsRef.current) / 1000);
@@ -96,7 +95,6 @@ export function FullscreenExamRoom({
     return () => window.clearInterval(id);
   }, [totalDurationSec, performFinalize]);
 
-  // Strict fullscreen & integrity lock listeners
   useEffect(() => {
     if (!isLockedExam) return;
 
@@ -126,7 +124,6 @@ export function FullscreenExamRoom({
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       const isCtrlOrMeta = e.ctrlKey || e.metaKey;
-      // Block common escape, refresh, tab-close, copy/paste, devtools, print shortcuts
       if (
         e.key === 'Escape' ||
         e.key === 'F11' ||
@@ -139,10 +136,7 @@ export function FullscreenExamRoom({
       }
     };
 
-    const handleContextMenu = (e: MouseEvent) => {
-      e.preventDefault();
-    };
-
+    const handleContextMenu = (e: MouseEvent) => e.preventDefault();
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!finalizingRef.current) {
         e.preventDefault();
@@ -150,8 +144,7 @@ export function FullscreenExamRoom({
       }
     };
 
-    // Push a history guard so browser Back button stays inside the exam
-    const guardState = { olympiadExamLocked: true };
+    const guardState = { tanaiExamLocked: true };
     window.history.pushState(guardState, '');
     const handlePopState = () => {
       if (!finalizingRef.current) {
@@ -186,7 +179,6 @@ export function FullscreenExamRoom({
       wasFullscreenRef.current = Boolean(document.fullscreenElement);
       setFullscreenLost(false);
     } catch {
-      // Even if iframe blocks fullscreen re-entry, allow resuming only after explicit button press
       setFullscreenLost(false);
     }
   };
@@ -201,39 +193,26 @@ export function FullscreenExamRoom({
     [questions, flagged],
   );
   const unansweredCount = questions.length - answeredCount;
+  const timerUrgency = secondsLeft <= 60 ? 'critical' : secondsLeft <= 300 ? 'warning' : 'normal';
 
-  const timerUrgency =
-    secondsLeft <= 60 ? 'critical' : secondsLeft <= 300 ? 'warning' : 'normal';
-
-  const setAnswerValue = (qId: string, value: string) => {
-    setAnswers((prev) => ({ ...prev, [qId]: value }));
-  };
-
-  const toggleFlag = (qId: string) => {
-    setFlagged((prev) => ({ ...prev, [qId]: !prev[qId] }));
-  };
-
-  if (!currentQuestion) {
-    return null;
-  }
+  if (!currentQuestion) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#F6F7F9] flex flex-col exam-lock-surface overflow-hidden">
-      {/* Locked Exam Header — NO Cancel, Back, or Exit button */}
+    <div className="fixed inset-0 z-50 bg-[#F8FAFC] flex flex-col exam-lock-surface overflow-hidden">
+      {/* Locked Header — NO Exit/Cancel button */}
       <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-8 flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          {isLockedExam && <Lock className="w-4 h-4 text-[#1D4ED8] shrink-0" />}
+          {isLockedExam && <Lock className="w-4 h-4 text-[#1B4DB8] shrink-0" />}
           <div className="min-w-0">
-            <h1 className="font-display text-sm md:text-base font-semibold text-slate-900 truncate">
+            <h1 className="text-sm md:text-base font-extrabold text-slate-900 truncate">
               {quiz.title}
             </h1>
             <p className="text-xs text-slate-500 tabular-nums">
-              {quiz.subject} · {answeredCount}/{questions.length} answered
-              {isLockedExam && (fsExitAttempts > 0 || tabSwitches > 0) && (
-                <span>
+              {SUBJECT_LABELS[quiz.subject]} • {answeredCount}/{questions.length} хариулсан
+              {isLockedExam && fsExitAttempts + tabSwitches > 0 && (
+                <span className="text-amber-700 font-semibold">
                   {' '}
-                  · {fsExitAttempts + tabSwitches} integrity{' '}
-                  {fsExitAttempts + tabSwitches === 1 ? 'alert' : 'alerts'}
+                  • {fsExitAttempts + tabSwitches} анхааруулга
                 </span>
               )}
             </p>
@@ -242,80 +221,65 @@ export function FullscreenExamRoom({
 
         <div className="flex items-center gap-3 shrink-0">
           <div
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border font-mono text-sm font-semibold tabular-nums ${
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono text-sm font-bold tabular-nums ${
               timerUrgency === 'critical'
-                ? 'bg-red-50 border-red-300 text-red-700'
+                ? 'bg-rose-50 border-rose-300 text-rose-700'
                 : timerUrgency === 'warning'
                   ? 'bg-amber-50 border-amber-300 text-amber-800'
                   : 'bg-slate-100 border-slate-200 text-slate-900'
             }`}
-            aria-live="polite"
           >
             <Clock className="w-4 h-4 shrink-0" />
             <span>{formatDuration(secondsLeft)}</span>
-            {timerUrgency === 'critical' && (
-              <span className="hidden sm:inline font-sans text-xs font-medium">Final min</span>
-            )}
-            {timerUrgency === 'warning' && (
-              <span className="hidden sm:inline font-sans text-xs font-medium">Low time</span>
-            )}
           </div>
 
           <button
             type="button"
             disabled={submitting}
             onClick={() => setConfirmSubmit(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-[#1B4DB8] hover:bg-blue-700 disabled:opacity-60 rounded-xl transition shadow-md cursor-pointer"
           >
             <Send className="w-4 h-4" />
-            {submitting ? 'Grading...' : isLockedExam ? 'Submit Exam' : 'Submit Quiz'}
+            {submitting ? 'Дүгнэж байна...' : 'Илгээх'}
           </button>
         </div>
       </header>
 
-      {/* Main Split Workspace */}
       <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* Question Canvas */}
         <main className="lg:col-span-9 overflow-y-auto px-4 md:px-10 py-8">
           <div className="max-w-3xl mx-auto">
-            <div className="flex items-center justify-between gap-4 mb-6">
-              <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
-                <span className="font-semibold text-slate-900">
-                  Question {currentIdx + 1} of {questions.length}
+            <div className="flex items-center justify-between gap-4 mb-5">
+              <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums font-semibold">
+                <span className="text-slate-900">
+                  Асуулт {currentIdx + 1} / {questions.length}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span>{currentQuestion.points} pts</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {currentQuestion.type === 'mcq'
-                    ? 'Multiple Choice'
-                    : currentQuestion.type === 'numeric'
-                      ? 'Numeric Answer'
-                      : 'Short Answer'}
-                </span>
+                <span>•</span>
+                <span>{currentQuestion.points} оноо</span>
               </div>
 
               <button
                 type="button"
-                onClick={() => toggleFlag(currentQuestion.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                onClick={() =>
+                  setFlagged((prev) => ({ ...prev, [currentQuestion.id]: !prev[currentQuestion.id] }))
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition cursor-pointer ${
                   flagged[currentQuestion.id]
                     ? 'bg-amber-50 border-amber-300 text-amber-800'
                     : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Flag className="w-3.5 h-3.5" />
-                {flagged[currentQuestion.id] ? 'Flagged' : 'Flag for Review'}
+                {flagged[currentQuestion.id] ? 'Тэмдэглэсэн' : 'Тэмдэглэх'}
               </button>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 mb-6">
-              <p className="text-lg md:text-xl font-medium text-slate-900 leading-relaxed whitespace-pre-wrap mb-8">
+            <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm mb-6">
+              <p className="text-lg md:text-xl font-bold text-slate-900 leading-relaxed whitespace-pre-wrap mb-8">
                 {currentQuestion.prompt}
               </p>
 
               {currentQuestion.type === 'mcq' ? (
-                <div className="space-y-3" role="radiogroup" aria-label="Answer options">
+                <div className="space-y-3" role="radiogroup">
                   {currentQuestion.options.map((opt, optIdx) => {
                     const selected = answers[currentQuestion.id] === String(optIdx);
                     const letter = String.fromCharCode(65 + optIdx);
@@ -325,109 +289,102 @@ export function FullscreenExamRoom({
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        onClick={() => setAnswerValue(currentQuestion.id, String(optIdx))}
-                        className={`w-full text-left px-4 py-3.5 rounded-xl border transition-colors flex items-center gap-3.5 cursor-pointer ${
+                        onClick={() =>
+                          setAnswers((prev) => ({ ...prev, [currentQuestion.id]: String(optIdx) }))
+                        }
+                        className={`w-full text-left px-4 py-3.5 rounded-2xl border transition flex items-center gap-3.5 cursor-pointer ${
                           selected
-                            ? 'bg-[#1D4ED8]/5 border-[#1D4ED8] text-slate-900'
-                            : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800'
+                            ? 'bg-blue-50 border-[#1B4DB8] text-slate-900'
+                            : 'bg-white border-slate-200 hover:border-blue-300 hover:bg-slate-50 text-slate-800'
                         }`}
                       >
                         <span
-                          className={`w-7 h-7 rounded-lg font-mono text-xs font-semibold flex items-center justify-center shrink-0 border ${
+                          className={`w-8 h-8 rounded-xl font-mono text-xs font-bold flex items-center justify-center shrink-0 border ${
                             selected
-                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              ? 'bg-[#1B4DB8] border-[#1B4DB8] text-white'
                               : 'bg-slate-50 border-slate-200 text-slate-600'
                           }`}
                         >
                           {letter}
                         </span>
-                        <span className="text-sm md:text-base leading-snug">{opt}</span>
+                        <span className="text-sm md:text-base font-medium leading-snug">{opt}</span>
                       </button>
                     );
                   })}
                 </div>
               ) : currentQuestion.type === 'numeric' ? (
                 <div>
-                  <label
-                    htmlFor={`ans-${currentQuestion.id}`}
-                    className="block text-xs font-medium text-slate-500 mb-2"
-                  >
-                    Enter your numeric answer
+                  <label className="block text-xs font-bold text-slate-500 mb-2">
+                    Тоон хариугаа оруулна уу
                   </label>
                   <input
-                    id={`ans-${currentQuestion.id}`}
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
                     value={answers[currentQuestion.id] ?? ''}
-                    onChange={(e) => setAnswerValue(currentQuestion.id, e.target.value)}
-                    placeholder="e.g. 42 or 3.14"
-                    className="w-full max-w-sm px-4 py-3 font-mono text-base text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [currentQuestion.id]: e.target.value }))
+                    }
+                    placeholder="Жишээ: 42 эсвэл 3.14"
+                    className="w-full max-w-sm px-4 py-3 font-mono text-base bg-slate-50 border border-slate-300 rounded-2xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               ) : (
                 <div>
-                  <label
-                    htmlFor={`ans-${currentQuestion.id}`}
-                    className="block text-xs font-medium text-slate-500 mb-2"
-                  >
-                    Enter your short answer
+                  <label className="block text-xs font-bold text-slate-500 mb-2">
+                    Товч хариугаа бичнэ үү
                   </label>
                   <input
-                    id={`ans-${currentQuestion.id}`}
                     type="text"
                     autoComplete="off"
                     value={answers[currentQuestion.id] ?? ''}
-                    onChange={(e) => setAnswerValue(currentQuestion.id, e.target.value)}
-                    placeholder="Type a concise exact answer..."
-                    className="w-full max-w-lg px-4 py-3 text-base text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [currentQuestion.id]: e.target.value }))
+                    }
+                    placeholder="Хариултаа бичих..."
+                    className="w-full max-w-lg px-4 py-3 text-base bg-slate-50 border border-slate-300 rounded-2xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               )}
             </div>
 
-            {/* Bottom Step Controls */}
             <div className="flex items-center justify-between gap-4">
               <button
                 type="button"
                 disabled={currentIdx === 0}
                 onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-xl transition cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                Previous
+                Өмнөх
               </button>
 
               {currentIdx < questions.length - 1 ? (
                 <button
                   type="button"
                   onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition cursor-pointer"
                 >
-                  Next Question
+                  Дараагийнх
                   <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmSubmit(true)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-[#1B4DB8] hover:bg-blue-700 rounded-xl transition cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Review & Submit
+                  Шалгах & Илгээх
                 </button>
               )}
             </div>
           </div>
         </main>
 
-        {/* Right Question Navigator Rail */}
         <aside className="lg:col-span-3 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-6 overflow-y-auto flex flex-col justify-between gap-6">
           <div>
-            <h2 className="font-display text-sm font-semibold text-slate-900 mb-4">
-              Question Navigator
-            </h2>
-
+            <h2 className="text-sm font-extrabold text-slate-900 mb-4">Асуултын самбар</h2>
             <div className="grid grid-cols-5 sm:grid-cols-8 lg:grid-cols-4 gap-2 mb-6">
               {questions.map((q, idx) => {
                 const isAnswered = Boolean(answers[q.id]?.trim());
@@ -438,144 +395,134 @@ export function FullscreenExamRoom({
                     key={q.id}
                     type="button"
                     onClick={() => setCurrentIdx(idx)}
-                    aria-label={`Question ${idx + 1}${isAnswered ? ', answered' : ', unanswered'}${isFlagged ? ', flagged' : ''}`}
-                    className={`relative h-10 rounded-lg font-mono text-sm font-medium tabular-nums border transition-colors cursor-pointer ${
+                    className={`relative h-10 rounded-xl font-mono text-sm font-bold tabular-nums border transition cursor-pointer ${
                       isActive
-                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                        ? 'bg-[#1B4DB8] border-[#1B4DB8] text-white'
                         : isFlagged
                           ? 'bg-amber-50 border-amber-300 text-amber-900'
                           : isAnswered
                             ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300'
                     }`}
                   >
                     {idx + 1}
-                    {isFlagged && !isActive && (
-                      <Flag className="w-2.5 h-2.5 text-amber-700 absolute top-1 right-1" />
-                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div className="space-y-2 text-xs text-slate-600 pt-4 border-t border-slate-100">
-              <div className="flex items-center justify-between">
-                <span>Answered</span>
-                <span className="font-mono font-semibold text-emerald-700 tabular-nums">
-                  {answeredCount}
-                </span>
+            <div className="space-y-2 text-xs text-slate-600 pt-4 border-t border-slate-100 tabular-nums">
+              <div className="flex justify-between">
+                <span>Хариулсан</span>
+                <span className="font-bold text-emerald-700">{answeredCount}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span>Unanswered</span>
-                <span className="font-mono font-semibold text-slate-700 tabular-nums">
-                  {unansweredCount}
-                </span>
+              <div className="flex justify-between">
+                <span>Хариулаагүй</span>
+                <span className="font-bold text-slate-700">{unansweredCount}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span>Flagged</span>
-                <span className="font-mono font-semibold text-amber-700 tabular-nums">
-                  {flaggedCount}
-                </span>
+              <div className="flex justify-between">
+                <span>Тэмдэглэсэн</span>
+                <span className="font-bold text-amber-700">{flaggedCount}</span>
               </div>
             </div>
           </div>
 
           {isLockedExam && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
-              <p className="font-semibold text-slate-900 flex items-center gap-1.5 mb-1">
-                <Lock className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                Fullscreen Lock Active
+            <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 text-xs text-[#1B4DB8] leading-relaxed">
+              <p className="font-extrabold flex items-center gap-1.5 mb-1">
+                <Lock className="w-3.5 h-3.5" />
+                Хамгаалалттай горим
               </p>
-              <p>
-                Exit is disabled. Submit your answers when ready or continue until the countdown
-                reaches 00:00.
+              <p className="text-slate-600">
+                Зөвхөн илгээх эсвэл цаг дууссаны дараа шалгалтаас гарна.
               </p>
             </div>
           )}
         </aside>
       </div>
 
-      {/* Inline Submit Confirmation Modal */}
+      {/* Confirm Submit Modal */}
       {confirmSubmit && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <h3 className="font-display text-xl font-bold text-slate-900 mb-2">
-              Finish and grade now?
-            </h3>
-            <p className="text-sm text-slate-600 leading-relaxed mb-5">
-              Once submitted, your answers are locked permanently and graded immediately.
-            </p>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 space-y-1.5 text-sm tabular-nums">
+          <div className="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-5">
+            <div>
+              <h3 className="text-xl font-extrabold text-slate-900">Хариугаа илгээх үү?</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Илгээсний дараа засах боломжгүй бөгөөд тэр даруй дүгнэгдэнэ.
+              </p>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-1.5 text-sm tabular-nums">
               <div className="flex justify-between">
-                <span className="text-slate-600">Answered questions</span>
-                <span className="font-semibold text-emerald-700">
+                <span className="text-slate-600">Хариулсан</span>
+                <span className="font-bold text-emerald-700">
                   {answeredCount} / {questions.length}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">Unanswered questions</span>
-                <span className={`font-semibold ${unansweredCount > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
+                <span className="text-slate-600">Хариулаагүй</span>
+                <span className={`font-bold ${unansweredCount > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
                   {unansweredCount}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">Time remaining</span>
-                <span className="font-mono font-semibold text-slate-900">
+                <span className="text-slate-600">Үлдсэн хугацаа</span>
+                <span className="font-mono font-bold text-slate-900">
                   {formatDuration(secondsLeft)}
                 </span>
               </div>
             </div>
+
             {unansweredCount > 0 && (
-              <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-5">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                <span>You still have {unansweredCount} unanswered question(s).</span>
+              <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <span>Танд {unansweredCount} хариулаагүй асуулт байна.</span>
               </div>
             )}
-            <div className="flex items-center justify-end gap-3">
+
+            <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => setConfirmSubmit(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
               >
-                Keep Working
+                Үргэлжлүүлэх
               </button>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => void performFinalize('submitted')}
-                className="inline-flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#1B4DB8] hover:bg-blue-700 disabled:opacity-60 rounded-xl cursor-pointer"
               >
-                <Send className="w-4 h-4" />
-                {submitting ? 'Submitting...' : 'Confirm & Submit'}
+                <Send className="w-3.5 h-3.5" />
+                {submitting ? 'Илгээж байна...' : 'Баталгаажуулан илгээх'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Opaque Fullscreen Enforcement Curtain — blocks exam content until re-entered */}
+      {/* Opaque Fullscreen Lock Curtain */}
       {isLockedExam && fullscreenLost && !submitting && (
         <div
           className="fixed inset-0 z-[70] bg-slate-950 text-white flex items-center justify-center p-6"
           role="alertdialog"
           aria-modal="true"
         >
-          <div className="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl p-8 text-center">
-            <div className="w-12 h-12 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center mx-auto mb-4">
+          <div className="max-w-md w-full bg-slate-900 border border-slate-700 rounded-3xl p-8 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4">
               <ShieldAlert className="w-6 h-6" />
             </div>
-            <h2 className="font-display text-2xl font-bold mb-2">
-              Exam Paused — Fullscreen Required
-            </h2>
+            <h2 className="text-2xl font-extrabold mb-2">Бүтэн дэлгэц шаардлагатай</h2>
             <p className="text-sm text-slate-300 leading-relaxed mb-6">
-              Fullscreen mode was exited before submission. This event has been recorded
-              (attempt #{fsExitAttempts}). The countdown continues running:{' '}
-              <span className="font-mono font-semibold text-white tabular-nums">
+              Та бүтэн дэлгэцээс гарсан байна (оролдлого #{fsExitAttempts}). Цаг үргэлжлэн гүйж
+              байна:{' '}
+              <span className="font-mono font-bold text-white tabular-nums">
                 {formatDuration(secondsLeft)}
               </span>
               .
@@ -584,17 +531,17 @@ export function FullscreenExamRoom({
               <button
                 type="button"
                 onClick={() => void reEnterFullscreen()}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium text-white bg-[#1D4ED8] hover:bg-[#2563EB] rounded-lg transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#1B4DB8] hover:bg-blue-600 rounded-xl transition cursor-pointer"
               >
                 <Maximize2 className="w-4 h-4" />
-                Re-Enter Fullscreen & Resume
+                Бүтэн дэлгэцэд буцаж орох
               </button>
               <button
                 type="button"
                 onClick={() => void performFinalize('submitted')}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition cursor-pointer"
               >
-                Submit Exam Now
+                Шалгалтыг шууд илгээх
               </button>
             </div>
           </div>

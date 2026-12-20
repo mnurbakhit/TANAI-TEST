@@ -79,7 +79,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'school', 'grade', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'school', 'grade', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'school', 'grade', 'rdCode', 'role', 'createdAt', 'updatedAt'])
         && data.uid is string
         && isValidId(data.uid)
         && data.uid == uid
@@ -87,9 +87,34 @@ service cloud.firestore {
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.school is string && data.school.size() <= 120
         && data.grade is string && data.grade.size() <= 40
+        && (!('rdCode' in data) || (data.rdCode is string && data.rdCode.size() <= 32))
         && data.role is string && data.role in ['student', 'admin']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, msgId) {
+      return data.keys().hasAll(['id', 'channel', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'channel', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.id is string && isValidId(data.id) && data.id == msgId
+        && data.channel is string && data.channel == 'general'
+        && data.senderId is string && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.senderRole is string && data.senderRole in ['student', 'teacher', 'admin']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOlympiadRegistration(data, regId) {
+      return data.keys().hasAll(['id', 'olympiadId', 'olympiadTitle', 'userId', 'userName', 'rdCode', 'registeredAt'])
+        && data.keys().hasOnly(['id', 'olympiadId', 'olympiadTitle', 'userId', 'userName', 'rdCode', 'registeredAt'])
+        && data.id is string && isValidId(data.id) && data.id == regId
+        && data.olympiadId is string && isValidId(data.olympiadId)
+        && data.olympiadTitle is string && data.olympiadTitle.size() >= 1 && data.olympiadTitle.size() <= 140
+        && data.userId is string && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.rdCode is string && data.rdCode.size() <= 32
+        && data.registeredAt is timestamp;
     }
 
     function isValidQuiz(data, quizId) {
@@ -287,8 +312,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'school', 'grade', 'role', 'updatedAt']))
-          || (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'school', 'grade', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'school', 'grade', 'rdCode', 'role', 'updatedAt']))
+          || (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'school', 'grade', 'rdCode', 'updatedAt']))
         );
       allow delete: if isAdmin() && isValidId(uid);
     }
@@ -465,6 +490,41 @@ service cloud.firestore {
         && incoming().loadedAt == request.time;
       allow update: if false;
       allow delete: if isAdmin() && isValidId(metaId);
+    }
+
+    // /chatMessages/{msgId} — Real-time Test Q&A Chat
+    match /chatMessages/{msgId} {
+      allow get: if isSignedIn() && isValidId(msgId) && existing().channel == 'general';
+      allow list: if isSignedIn() && resource.data.channel == 'general';
+      allow create: if isVerified()
+        && isValidId(msgId)
+        && isValidChatMessage(incoming(), msgId)
+        && incoming().senderId == request.auth.uid
+        && (incoming().senderRole != 'admin' || isAdmin())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(msgId) && (
+        existing().senderId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // /olympiadRegistrations/{regId} — Student Olympiad Registrations
+    match /olympiadRegistrations/{regId} {
+      allow get: if isSignedIn() && isValidId(regId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(regId)
+        && isValidOlympiadRegistration(incoming(), regId)
+        && incoming().userId == request.auth.uid
+        && incoming().registeredAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(regId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
     }
   }
 }

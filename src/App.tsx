@@ -1,45 +1,55 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { CheckCircle2, Info, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Info, Menu, Trash2, X } from 'lucide-react';
 import type {
   AppView,
   Attempt,
+  ChatMessage,
   ExamMode,
   LeaderboardEntry,
+  OlympiadEventInfo,
+  OlympiadRegistration,
   Question,
   Quiz,
   QuizDraft,
-  Subject,
   UserProfile,
 } from './types/olympiad';
 import { auth, googleProvider } from './lib/firebase';
 import {
+  cancelOlympiadRegistration,
   checkIsAdmin,
   deleteQuizAndQuestions,
   ensureUserProfile,
   fetchAccessibleQuizzes,
   fetchLeaderboard,
   fetchMyAttempts,
+  fetchMyOlympiadRegistrations,
   fetchOwnedQuizAttempts,
   fetchQuizQuestions,
   loadSampleOlympiadPack,
+  registerForOlympiad,
   saveQuizWithQuestions,
+  sendChatMessage,
   startAttempt,
   submitAndGradeAttempt,
+  subscribeChatMessages,
   updateUserProfile,
 } from './lib/api';
 import { parseFirestoreErrorMessage } from './lib/validation';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { TopBar } from './components/TopBar';
-import { OverviewPage } from './components/OverviewPage';
-import { CatalogPage } from './components/CatalogPage';
+import { Sidebar } from './components/Sidebar';
+import { DashboardHeader } from './components/DashboardHeader';
+import { DashboardView } from './components/DashboardView';
+import { TestsGridView } from './components/TestsGridView';
+import { DuelView } from './components/DuelView';
+import { OlympiadView } from './components/OlympiadView';
+import { ChatView } from './components/ChatView';
+import { GradesView } from './components/GradesView';
 import { QuizBuilderPage } from './components/QuizBuilderPage';
 import { ExamBriefingModal } from './components/ExamBriefingModal';
 import { FullscreenExamRoom } from './components/FullscreenExamRoom';
 import { AttemptReviewPage } from './components/AttemptReviewPage';
-import { ResultsPage } from './components/ResultsPage';
-import { LeaderboardPage } from './components/LeaderboardPage';
-import { ProfileModal } from './components/ProfileModal';
+import { TanaiModals, type TanaiModalType } from './components/TanaiModals';
 
 interface ActiveSession {
   quiz: Quiz;
@@ -53,24 +63,32 @@ interface Toast {
   tone: 'success' | 'error' | 'info';
 }
 
-function OlympiadApp() {
+function TanaiTestApp() {
   const [authReady, setAuthReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [viewRole, setViewRole] = useState<'student' | 'teacher'>('student');
 
-  const [activeView, setActiveView] = useState<AppView>('overview');
-  const [catalogSubject, setCatalogSubject] = useState<Subject | 'All'>('All');
-  const [builderDefaultMode, setBuilderDefaultMode] = useState<ExamMode>('quiz');
+  const [activeView, setActiveView] = useState<AppView>('tests');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeModal, setActiveModal] = useState<TanaiModalType>(null);
 
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [myAttempts, setMyAttempts] = useState<Attempt[]>([]);
   const [ownedSubmissions, setOwnedSubmissions] = useState<Attempt[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [registrations, setRegistrations] = useState<OlympiadRegistration[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+
   const [loadingData, setLoadingData] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [sendingChat, setSendingChat] = useState(false);
+  const [busyOlympiadId, setBusyOlympiadId] = useState<string | null>(null);
 
   const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
   const [editingQuestions, setEditingQuestions] = useState<Question[]>([]);
+  const [builderDefaultMode, setBuilderDefaultMode] = useState<ExamMode>('quiz');
   const [savingQuiz, setSavingQuiz] = useState(false);
 
   const [briefingQuiz, setBriefingQuiz] = useState<Quiz | null>(null);
@@ -83,8 +101,6 @@ function OlympiadApp() {
 
   const [deleteTarget, setDeleteTarget] = useState<Quiz | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const [profileOpen, setProfileOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [toast, setToast] = useState<Toast | null>(null);
@@ -94,23 +110,25 @@ function OlympiadApp() {
     setToast({ id, message, tone });
     window.setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
-    }, 4500);
+    }, 3800);
   }, []);
 
   const refreshWorkspace = useCallback(
     async (profile: UserProfile, adminFlag: boolean) => {
       setLoadingData(true);
       try {
-        const [qz, mine, subs, lb] = await Promise.all([
+        const [qz, mine, subs, lb, regs] = await Promise.all([
           fetchAccessibleQuizzes(profile.uid, adminFlag),
           fetchMyAttempts(profile.uid),
           fetchOwnedQuizAttempts(profile.uid, adminFlag),
           fetchLeaderboard(),
+          fetchMyOlympiadRegistrations(profile.uid),
         ]);
         setQuizzes(qz);
         setMyAttempts(mine);
         setOwnedSubmissions(subs);
         setLeaderboard(lb);
+        setRegistrations(regs);
       } catch (err) {
         showToast(parseFirestoreErrorMessage(err), 'error');
       } finally {
@@ -120,9 +138,9 @@ function OlympiadApp() {
     [showToast],
   );
 
-  // Firebase Auth Readiness Gate
+  // Firebase Auth listener
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         setUserProfile(null);
         setIsAdmin(false);
@@ -130,7 +148,10 @@ function OlympiadApp() {
         setMyAttempts([]);
         setOwnedSubmissions([]);
         setLeaderboard([]);
+        setRegistrations([]);
+        setChatMessages([]);
         setAuthReady(true);
+        setActiveView('dashboard');
         return;
       }
 
@@ -141,6 +162,7 @@ function OlympiadApp() {
         ]);
         setUserProfile(profile);
         setIsAdmin(adminFlag);
+        if (adminFlag) setViewRole('teacher');
         setAuthReady(true);
         await refreshWorkspace(profile, adminFlag);
       } catch (err) {
@@ -148,13 +170,24 @@ function OlympiadApp() {
         showToast(parseFirestoreErrorMessage(err), 'error');
       }
     });
-    return () => unsubscribe();
+    return () => unsub();
   }, [refreshWorkspace, showToast]);
+
+  // Live Firestore chat subscription when authenticated and viewing chat
+  const uid = userProfile?.uid;
+  useEffect(() => {
+    if (!authReady || !uid || activeView !== 'chat') return;
+    const unsub = subscribeChatMessages(
+      (msgs) => setChatMessages(msgs),
+      (err) => showToast(parseFirestoreErrorMessage(err), 'error'),
+    );
+    return () => unsub();
+  }, [authReady, uid, activeView, showToast]);
 
   const handleSignIn = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
-      showToast('Signed in successfully.', 'success');
+      showToast('Амжилттай нэвтэрлээ!', 'success');
     } catch (err) {
       const msg = parseFirestoreErrorMessage(err);
       if (!msg.includes('popup-closed-by-user')) {
@@ -166,35 +199,43 @@ function OlympiadApp() {
   const handleSignOut = async () => {
     try {
       await signOut(auth);
-      setActiveView('overview');
+      setActiveModal(null);
+      setActiveView('dashboard');
       setReviewAttempt(null);
       setEditingQuiz(null);
-      showToast('Signed out.', 'info');
+      showToast('Системээс гарлаа.', 'info');
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
     }
   };
 
-  const handleNavigate = (view: AppView, subjectFilter?: Subject | 'All') => {
-    if (!userProfile && view !== 'overview') {
+  const handleNavigate = (view: AppView) => {
+    if (!userProfile && view !== 'dashboard') {
       void handleSignIn();
       return;
     }
-    if (subjectFilter) setCatalogSubject(subjectFilter);
     setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const handleCreateQuiz = (defaultMode: ExamMode = 'quiz') => {
+  const handleToggleRole = () => {
+    if (viewRole === 'student') {
+      setViewRole('teacher');
+      showToast('Багш горим идэвхжлээ: Шинэ тест үүсгэж болно!', 'success');
+    } else {
+      setViewRole('student');
+      showToast('Сурагч горимд шилжлээ.', 'info');
+    }
+  };
+
+  const handleCreateQuiz = (mode: ExamMode = 'quiz') => {
     if (!userProfile) {
       void handleSignIn();
       return;
     }
     setEditingQuiz(null);
     setEditingQuestions([]);
-    setBuilderDefaultMode(defaultMode);
+    setBuilderDefaultMode(mode);
     setActiveView('builder');
-    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const handleEditQuiz = async (quiz: Quiz) => {
@@ -204,7 +245,6 @@ function OlympiadApp() {
       setEditingQuestions(qs);
       setBuilderDefaultMode(quiz.mode);
       setActiveView('builder');
-      window.scrollTo({ top: 0, behavior: 'instant' });
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
     }
@@ -216,8 +256,8 @@ function OlympiadApp() {
     try {
       await saveQuizWithQuestions(draft, userProfile, isAdmin);
       await refreshWorkspace(userProfile, isAdmin);
-      showToast(draft.isPublished ? 'Assessment published to database.' : 'Draft saved.', 'success');
-      setActiveView(draft.mode === 'exam' ? 'exams' : 'quizzes');
+      showToast(draft.isPublished ? 'Тест амжилттай нийтлэгдлээ!' : 'Ноорог хадгалагдлаа.', 'success');
+      setActiveView('tests');
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
     } finally {
@@ -226,13 +266,13 @@ function OlympiadApp() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget || !userProfile) return;
+    if (!deleteTarget) return;
     setDeleting(true);
     try {
       await deleteQuizAndQuestions(deleteTarget.id);
       setQuizzes((prev) => prev.filter((q) => q.id !== deleteTarget.id));
       setDeleteTarget(null);
-      showToast('Assessment deleted.', 'success');
+      showToast('Тест устгагдлаа.', 'success');
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
     } finally {
@@ -247,9 +287,9 @@ function OlympiadApp() {
       const count = await loadSampleOlympiadPack(userProfile, isAdmin);
       await refreshWorkspace(userProfile, isAdmin);
       if (count > 0) {
-        showToast(`Loaded ${count} sample Olympiad assessments.`, 'success');
+        showToast(`${count} жишиг тест амжилттай ачаалагдлаа!`, 'success');
       } else {
-        showToast('Sample Olympiad pack was already loaded.', 'info');
+        showToast('Жишиг багц өмнө нь ачаалагдсан байна.', 'info');
       }
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
@@ -258,43 +298,35 @@ function OlympiadApp() {
     }
   };
 
-  const handleConfirmStartSession = async () => {
+  const handleStartSession = async () => {
     if (!briefingQuiz || !userProfile) return;
     setLaunchingSession(true);
 
-    // Request browser fullscreen directly inside the user click gesture for locked exams
     if (briefingQuiz.mode === 'exam' && document.documentElement.requestFullscreen) {
       try {
         await document.documentElement.requestFullscreen();
       } catch {
-        // Fallback: locked viewport overlay remains enforced even if browser blocks fullscreen
+        // Fallback overlay lock remains active
       }
     }
 
     try {
       let qs = await fetchQuizQuestions(briefingQuiz.id);
       if (qs.length === 0) {
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-        showToast('This assessment has no questions yet.', 'error');
-        setLaunchingSession(false);
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        showToast('Энэ тестэд асуулт алга байна.', 'error');
         setBriefingQuiz(null);
         return;
       }
-
       if (briefingQuiz.shuffleQuestions) {
         qs = [...qs].sort(() => Math.random() - 0.5);
       }
-
       const attempt = await startAttempt(briefingQuiz, qs, userProfile);
-      const quizRef = briefingQuiz;
+      const qRef = briefingQuiz;
       setBriefingQuiz(null);
-      setActiveSession({ quiz: quizRef, questions: qs, attempt });
+      setActiveSession({ quiz: qRef, questions: qs, attempt });
     } catch (err) {
-      if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       showToast(parseFirestoreErrorMessage(err), 'error');
     } finally {
       setLaunchingSession(false);
@@ -324,8 +356,8 @@ function OlympiadApp() {
       setActiveView('review');
       showToast(
         payload.status === 'timed_out'
-          ? 'Time expired — attempt automatically graded.'
-          : 'Submitted and graded instantly.',
+          ? 'Хугацаа дууссан — автоматаар дүгнэгдлээ!'
+          : `Амжилттай илгээгдлээ! Оноо: ${graded.score}/${graded.maxScore}`,
         'success',
       );
       void refreshWorkspace(userProfile, isAdmin);
@@ -339,7 +371,6 @@ function OlympiadApp() {
     setReviewQuestions([]);
     setActiveView('review');
     setLoadingReview(true);
-    window.scrollTo({ top: 0, behavior: 'instant' });
     try {
       const qs = await fetchQuizQuestions(attempt.quizId);
       setReviewQuestions(qs);
@@ -354,14 +385,15 @@ function OlympiadApp() {
     displayName: string;
     school: string;
     grade: string;
+    rdCode: string;
   }) => {
     if (!userProfile) return;
     setSavingProfile(true);
     try {
       const updated = await updateUserProfile(userProfile.uid, updates);
       setUserProfile(updated);
-      setProfileOpen(false);
-      showToast('Profile updated.', 'success');
+      setActiveModal(null);
+      showToast('Мэдээлэл & QR код шинэчлэгдлээ!', 'success');
       void fetchLeaderboard().then(setLeaderboard).catch(() => {});
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
@@ -370,10 +402,60 @@ function OlympiadApp() {
     }
   };
 
-  const hasOwnedQuizzes =
+  const handleSendChat = async (text: string) => {
+    if (!userProfile) return;
+    setSendingChat(true);
+    try {
+      const role = isAdmin ? 'admin' : viewRole;
+      await sendChatMessage({ profile: userProfile, role, text });
+    } catch (err) {
+      showToast(parseFirestoreErrorMessage(err), 'error');
+    } finally {
+      setSendingChat(false);
+    }
+  };
+
+  const handleRegisterOlympiad = async (event: OlympiadEventInfo) => {
+    if (!userProfile) {
+      void handleSignIn();
+      return;
+    }
+    setBusyOlympiadId(event.id);
+    try {
+      const reg = await registerForOlympiad({
+        olympiadId: event.id,
+        olympiadTitle: event.title,
+        profile: userProfile,
+      });
+      setRegistrations((prev) => [...prev.filter((r) => r.olympiadId !== event.id), reg]);
+      showToast('Амжилттай бүртгэгдлээ! Таны QR кодонд урилга хадгалагдсан.', 'success');
+    } catch (err) {
+      showToast(parseFirestoreErrorMessage(err), 'error');
+    } finally {
+      setBusyOlympiadId(null);
+    }
+  };
+
+  const handleCancelOlympiad = async (reg: OlympiadRegistration) => {
+    setBusyOlympiadId(reg.olympiadId);
+    try {
+      await cancelOlympiadRegistration(reg.id);
+      setRegistrations((prev) => prev.filter((r) => r.id !== reg.id));
+      showToast('Бүртгэл цуцлагдлаа.', 'info');
+    } catch (err) {
+      showToast(parseFirestoreErrorMessage(err), 'error');
+    } finally {
+      setBusyOlympiadId(null);
+    }
+  };
+
+  const myRankIdx = userProfile ? leaderboard.findIndex((e) => e.uid === userProfile.uid) : -1;
+  const myRankEntry = myRankIdx >= 0 ? leaderboard[myRankIdx] : null;
+  const myRankPosition = myRankIdx >= 0 ? myRankIdx + 1 : null;
+  const canViewSubmissions =
     isAdmin || (userProfile ? quizzes.some((q) => q.createdBy === userProfile.uid) : false);
 
-  // When inside an active exam/quiz session, render ONLY the locked room
+  // Fullscreen Locked Exam Room overrides entire viewport
   if (activeSession) {
     return (
       <FullscreenExamRoom
@@ -386,177 +468,222 @@ function OlympiadApp() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F7F9]">
-      <TopBar
-        activeView={activeView}
-        onNavigate={(v) => handleNavigate(v)}
-        userProfile={userProfile}
-        authLoading={!authReady}
-        onSignIn={() => void handleSignIn()}
-        onSignOut={() => void handleSignOut()}
-        onOpenProfile={() => setProfileOpen(true)}
-      />
+    <div className="min-h-screen p-2 sm:p-4 md:p-7 flex items-center justify-center">
+      <div className="w-full max-w-[1440px] bg-white rounded-[30px] md:rounded-[40px] app-shell overflow-hidden flex flex-col md:flex-row min-h-[88vh] relative">
+        {/* Mobile floating menu trigger */}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+          aria-label="Цэс нээх"
+          className="md:hidden fixed bottom-5 right-5 z-50 bg-[#1B4DB8] text-white w-14 h-14 rounded-full shadow-2xl flex items-center justify-center hover:bg-blue-700 transition cursor-pointer"
+        >
+          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
 
-      <main className="flex-1">
-        {activeView === 'overview' && (
-          <OverviewPage
-            userProfile={userProfile}
-            quizzes={quizzes}
-            myAttempts={myAttempts}
-            loadingData={loadingData}
-            seeding={seeding}
+        {/* Left Blue Sidebar */}
+        <Sidebar
+          activeView={activeView}
+          onNavigate={handleNavigate}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onOpenQr={() => setActiveModal('qr')}
+          onOpenRdModal={() => setActiveModal('rd')}
+          userProfile={userProfile}
+          myRankEntry={myRankEntry}
+          myRankPosition={myRankPosition}
+          totalRanked={leaderboard.length}
+          onSignIn={() => void handleSignIn()}
+        />
+
+        {/* Right Main Content */}
+        <main className="flex-1 flex flex-col bg-[#F8FAFC] overflow-hidden min-w-0">
+          <DashboardHeader
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            viewRole={viewRole}
+            onToggleRole={handleToggleRole}
+            onNotify={() =>
+              showToast('Мэдэгдэл: Баян-Өлгий аймгийн Математикийн олимпиадын бүртгэл нээгдлээ!', 'info')
+            }
+            onOpenAbout={() => setActiveModal('about')}
+            onOpenProfile={() => setActiveModal('rd')}
             onSignIn={() => void handleSignIn()}
-            onNavigate={handleNavigate}
-            onCreateQuiz={() => handleCreateQuiz('quiz')}
-            onLoadSamplePack={() => void handleLoadSamplePack()}
-          />
-        )}
-
-        {userProfile && (activeView === 'exams' || activeView === 'quizzes') && (
-          <CatalogPage
-            key={`${activeView}-${catalogSubject}`}
-            modeView={activeView === 'exams' ? 'exam' : 'all'}
-            initialSubject={catalogSubject}
-            quizzes={quizzes}
             userProfile={userProfile}
-            isAdmin={isAdmin}
-            loading={loadingData}
-            seeding={seeding}
-            onStartQuiz={(q) => setBriefingQuiz(q)}
-            onCreateQuiz={handleCreateQuiz}
-            onEditQuiz={(q) => void handleEditQuiz(q)}
-            onDeleteQuiz={(q) => setDeleteTarget(q)}
-            onLoadSamplePack={() => void handleLoadSamplePack()}
+            authReady={authReady}
           />
-        )}
 
-        {userProfile && activeView === 'builder' && (
-          <QuizBuilderPage
-            existingQuiz={editingQuiz}
-            existingQuestions={editingQuestions}
-            defaultMode={builderDefaultMode}
-            isAdmin={isAdmin}
-            saving={savingQuiz}
-            onCancel={() => setActiveView(builderDefaultMode === 'exam' ? 'exams' : 'quizzes')}
-            onSave={handleSaveQuiz}
-          />
-        )}
+          <div className="flex-1 overflow-y-auto p-6 sm:p-8">
+            {activeView === 'dashboard' && (
+              <DashboardView
+                userProfile={userProfile}
+                viewRole={viewRole}
+                quizzes={quizzes}
+                myAttempts={myAttempts}
+                searchQuery={searchQuery}
+                loading={loadingData}
+                seeding={seeding}
+                onSignIn={() => void handleSignIn()}
+                onNavigate={handleNavigate}
+                onOpenQr={() => setActiveModal('qr')}
+                onOpenExamShield={() => setActiveModal('examShield')}
+                onCreateQuiz={() => handleCreateQuiz('quiz')}
+                onStartQuiz={(q) => setBriefingQuiz(q)}
+                onLoadSamplePack={() => void handleLoadSamplePack()}
+              />
+            )}
 
-        {userProfile && activeView === 'results' && (
-          <ResultsPage
-            myAttempts={myAttempts}
-            studentSubmissions={ownedSubmissions}
-            canViewSubmissions={hasOwnedQuizzes}
-            loading={loadingData}
-            onOpenReview={(att) => void handleOpenReview(att)}
-          />
-        )}
+            {userProfile && activeView === 'tests' && (
+              <TestsGridView
+                quizzes={quizzes}
+                searchQuery={searchQuery}
+                userProfile={userProfile}
+                isAdmin={isAdmin}
+                viewRole={viewRole}
+                loading={loadingData}
+                seeding={seeding}
+                onStartQuiz={(q) => setBriefingQuiz(q)}
+                onCreateQuiz={handleCreateQuiz}
+                onEditQuiz={(q) => void handleEditQuiz(q)}
+                onDeleteQuiz={(q) => setDeleteTarget(q)}
+                onLoadSamplePack={() => void handleLoadSamplePack()}
+              />
+            )}
 
-        {userProfile && activeView === 'review' && reviewAttempt && (
-          <AttemptReviewPage
-            attempt={reviewAttempt}
-            questions={reviewQuestions}
-            loadingQuestions={loadingReview}
-            onBack={() => setActiveView('results')}
-          />
-        )}
+            {userProfile && activeView === 'duel' && (
+              <DuelView
+                quizzes={quizzes}
+                onStartDuel={(q) => setBriefingQuiz(q)}
+                onBrowseTests={() => setActiveView('tests')}
+              />
+            )}
 
-        {userProfile && activeView === 'leaderboard' && (
-          <LeaderboardPage
-            entries={leaderboard}
-            currentUid={userProfile.uid}
-            loading={loadingData}
-          />
-        )}
-      </main>
+            {userProfile && activeView === 'olympiad' && (
+              <OlympiadView
+                registrations={registrations}
+                busyId={busyOlympiadId}
+                onRegister={(ev) => void handleRegisterOlympiad(ev)}
+                onCancelRegistration={(reg) => void handleCancelOlympiad(reg)}
+              />
+            )}
 
-      <footer className="border-t border-slate-200 bg-white mt-16">
-        <div className="max-w-[1200px] mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <span className="font-display font-semibold text-slate-800">Olympiad Arena</span>
-          <span>Custom quizzes, locked fullscreen exams, instant grading, and standings.</span>
-        </div>
-      </footer>
+            {userProfile && activeView === 'chat' && (
+              <ChatView
+                messages={chatMessages}
+                userProfile={userProfile}
+                sending={sendingChat}
+                onSend={handleSendChat}
+              />
+            )}
+
+            {userProfile && activeView === 'grades' && (
+              <GradesView
+                myAttempts={myAttempts}
+                studentSubmissions={ownedSubmissions}
+                leaderboard={leaderboard}
+                currentUid={userProfile.uid}
+                canViewSubmissions={canViewSubmissions}
+                loading={loadingData}
+                onOpenQr={() => setActiveModal('qr')}
+                onOpenReview={(att) => void handleOpenReview(att)}
+              />
+            )}
+
+            {userProfile && activeView === 'builder' && (
+              <QuizBuilderPage
+                existingQuiz={editingQuiz}
+                existingQuestions={editingQuestions}
+                defaultMode={builderDefaultMode}
+                isAdmin={isAdmin}
+                saving={savingQuiz}
+                onCancel={() => setActiveView('tests')}
+                onSave={handleSaveQuiz}
+              />
+            )}
+
+            {userProfile && activeView === 'review' && reviewAttempt && (
+              <AttemptReviewPage
+                attempt={reviewAttempt}
+                questions={reviewQuestions}
+                loadingQuestions={loadingReview}
+                onBack={() => setActiveView('grades')}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Modals */}
+      <TanaiModals
+        modal={activeModal}
+        userProfile={userProfile}
+        savingProfile={savingProfile}
+        onClose={() => setActiveModal(null)}
+        onSaveProfile={handleSaveProfile}
+        onSignOut={() => void handleSignOut()}
+      />
 
       {briefingQuiz && (
         <ExamBriefingModal
           quiz={briefingQuiz}
           launching={launchingSession}
           onCancel={() => setBriefingQuiz(null)}
-          onConfirmStart={() => void handleConfirmStartSession()}
+          onConfirmStart={() => void handleStartSession()}
         />
       )}
 
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <h2 className="font-display text-lg font-bold text-slate-900 mb-2">
-              Delete assessment?
-            </h2>
-            <p className="text-sm text-slate-600 mb-6">
-              This permanently removes <strong>{deleteTarget.title}</strong> and all of its
-              questions from the database.
+          <div className="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-5">
+            <h2 className="text-lg font-extrabold text-slate-900">Тестийг устгах уу?</h2>
+            <p className="text-sm text-slate-600">
+              <strong>{deleteTarget.title}</strong> болон бүх асуултууд өгөгдлийн сангаас бүрэн
+              устгагдана.
             </p>
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
               >
-                Cancel
+                Болих
               </button>
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => void handleConfirmDelete()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-60 rounded-xl cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" />
-                {deleting ? 'Deleting...' : 'Delete'}
+                <Trash2 className="w-3.5 h-3.5" />
+                {deleting ? 'Устгаж байна...' : 'Устгах'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {profileOpen && userProfile && (
-        <ProfileModal
-          profile={userProfile}
-          saving={savingProfile}
-          onClose={() => setProfileOpen(false)}
-          onSave={handleSaveProfile}
-        />
-      )}
-
+      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-[80] max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium ${
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] text-xs font-bold px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-2.5 max-w-[90vw] ${
             toast.tone === 'error'
-              ? 'bg-red-50 border-red-200 text-red-900'
+              ? 'bg-rose-900 text-white'
               : toast.tone === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-white border-slate-200 text-slate-900'
+                ? 'bg-slate-900 text-white'
+                : 'bg-slate-900 text-white'
           }`}
         >
           {toast.tone === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           ) : (
-            <Info className={`w-4 h-4 shrink-0 ${toast.tone === 'error' ? 'text-red-600' : 'text-[#1D4ED8]'}`} />
+            <Info className={`w-4 h-4 shrink-0 ${toast.tone === 'error' ? 'text-rose-400' : 'text-blue-400'}`} />
           )}
-          <span className="flex-1">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-            className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <span>{toast.message}</span>
         </div>
       )}
     </div>
@@ -566,7 +693,7 @@ function OlympiadApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <OlympiadApp />
+      <TanaiTestApp />
     </ErrorBoundary>
   );
 }

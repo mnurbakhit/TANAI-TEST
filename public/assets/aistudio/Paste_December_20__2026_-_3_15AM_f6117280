@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TANAI TEST — Ухаалаг Тест & Олимпиадын Платформ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <!-- Chart.js (График харуулах) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(135deg, #1E40AF 0%, #2563EB 45%, #3B82F6 100%);
+        }
+        /* Figma-style glass & soft shadows */
+        .app-shell {
+            box-shadow: 0 30px 70px -15px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+        }
+        .sidebar-curve {
+            border-top-right-radius: 40px;
+            background: linear-gradient(180deg, #1B4DB8 0%, #153E96 100%);
+        }
+        .folder-card {
+            position: relative;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .folder-card::before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: 0;
+            width: 44%;
+            height: 14px;
+            background-color: inherit;
+            border-top-left-radius: 14px;
+            border-top-right-radius: 14px;
+        }
+        .folder-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 18px 30px -10px rgba(30, 64, 175, 0.25);
+        }
+        .glass-pill {
+            background: rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px) scale(0.99); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="min-h-screen p-2 sm:p-4 md:p-7 flex items-center justify-center">
+
+    <!-- ҮНДСЭН КОНТЕЙНЕР (1-р зураг шиг дугуйрсан цагаан цонх) -->
+    <div class="w-full max-w-[1440px] bg-white rounded-[30px] md:rounded-[40px] app-shell overflow-hidden flex flex-col md:flex-row min-h-[88vh] relative">
+
+        <!-- Гар утасны цэсний товч -->
+        <button id="mobileMenuBtn" class="md:hidden fixed bottom-5 right-5 z-50 bg-blue-600 text-white w-14 h-14 rounded-full shadow-2xl flex items-center justify-center hover:bg-blue-700 transition">
+            <i class="fa-solid fa-bars text-xl"></i>
+        </button>
+
+        <!-- ЗҮҮН ТАЛЫН ХАЖУУГИЙН САМБАР (SIDEBAR) -->
+        <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-[275px] sidebar-curve text-white flex flex-col justify-between transition-transform duration-300 -translate-x-full md:translate-x-0 shrink-0 shadow-2xl md:shadow-none">
+            <div>
+                <!-- Лого -->
+                <div class="bg-[#0B232B] text-white px-6 py-5 flex items-center gap-3.5 border-b border-white/10">
+                    <div class="w-12 h-12 shrink-0 flex items-center justify-center">
+                        <!-- TANAI TEST Custom SVG Logo -->
+                        <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="tanaiOrange" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#FCD34D"/>
+                                    <stop offset="50%" stop-color="#F59E0B"/>
+                                    <stop offset="100%" stop-color="#EA580C"/>
+                                </linearGradient>
+                                <linearGradient id="tanaiBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#38BDF8"/>
+                                    <stop offset="100%" stop-color="#0284C7"/>
+                                </linearGradient>
+                            </defs>
+                            <!-- Outer blue swoosh -->
+                            <path d="M22,42 A42,42 0 1,0 98,52 A38,38 0 1,1 22,42 Z" fill="url(#tanaiBlue)"/>
+                            <!-- Inner orange crescent swoosh -->
+                            <path d="M58,18 C32,20 18,44 26,70 C32,88 52,96 70,92 C52,92 38,80 35,62 C32,42 42,26 58,18 Z" fill="url(#tanaiOrange)"/>
+                            <!-- Abstract jumping student figure -->
+                            <path d="M40,68 C50,58 68,58 84,32 C80,62 66,78 44,98 L40,94 C52,82 56,74 56,68 C48,68 44,72 40,68 Z" fill="url(#tanaiBlue)"/>
+                            <!-- Head -->
+                            <circle cx="58" cy="48" r="9" fill="url(#tanaiBlue)"/>
+                            <!-- Graduation cap -->
+                            <polygon points="38,44 58,34 74,40 54,50" fill="url(#tanaiBlue)"/>
+                            <path d="M42,42 L42,54" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
+                            <circle cx="42" cy="55" r="2" fill="#38BDF8"/>
+                            <!-- Reaching Star -->
+                            <polygon points="88,10 92,20 103,20 94,26 97,36 88,30 79,36 82,26 73,20 84,20" fill="url(#tanaiOrange)"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-[19px] leading-tight tracking-wide text-white">TANAI TEST</h1>
+                        <p class="text-[10px] font-semibold text-amber-400 uppercase tracking-[0.22em] mt-0.5">SINCE 2026</p>
+                    </div>
+                </div>
+
+                <!-- Үндсэн товч (QR Код) -->
+                <div class="px-5 pt-7 pb-4">
+                    <button onclick="openModal('qr')" class="w-full bg-white text-[#1B4DB8] font-bold py-3.5 px-4 rounded-2xl shadow-lg hover:bg-blue-50 transition flex items-center justify-center gap-2.5 text-sm active:scale-95">
+                        <i class="fa-solid fa-qrcode text-base"></i>
+                        <span>Миний QR Код</span>
+                    </button>
+                </div>
+
+                <!-- Цэс -->
+                <nav class="px-3.5 space-y-1.5 mt-2" id="navMenu">
+                    <button data-tab="dashboard" class="nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-semibold glass-pill text-white transition">
+                        <i class="fa-solid fa-grid-2 fa-table-cells-large w-5 text-center"></i>
+                        <span>Нүүр хуудас</span>
+                    </button>
+                    <button data-tab="tests" class="nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-file-signature w-5 text-center"></i>
+                        <span>Тест & Шалгалт</span>
+                    </button>
+                    <button data-tab="duel" class="nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-bolt w-5 text-center"></i>
+                        <span>Өрсөлдөөн (1v1)</span>
+                    </button>
+                    <button data-tab="olympiad" class="nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-trophy w-5 text-center"></i>
+                        <span>Олимпиадууд</span>
+                        <span class="ml-auto bg-amber-400 text-amber-950 text-[10px] font-extrabold px-2 py-0.5 rounded-full">ШИНЭ</span>
+                    </button>
+                    <button data-tab="chat" class="nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-comments w-5 text-center"></i>
+                        <span>Тестийн Чат</span>
+                    </button>
+                    <button data-tab="grades" class="nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium text-blue-100 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-shield-halved w-5 text-center"></i>
+                        <span>Миний Дүн (Private)</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Доод хэсэг: Хувийн чансаа -->
+            <div class="p-5 m-3.5 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <p class="text-[10px] font-bold tracking-widest text-blue-200 uppercase">ХУВИЙН ЧАНСАА</p>
+                    <i class="fa-solid fa-lock text-[10px] text-emerald-300" title="Зөвхөн танд харагдана"></i>
+                </div>
+                
+                <div class="mb-3.5">
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="text-blue-100 font-medium">Аймгийн ранк</span>
+                        <span class="font-extrabold text-white">Топ 8%</span>
+                    </div>
+                    <div class="w-full h-2 bg-blue-950/50 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-cyan-300 to-white rounded-full" style="width: 88%"></div>
+                    </div>
+                    <p class="text-[10px] text-blue-200 mt-1">1,640 / 1,850 оноо (Зөвхөн өөрт)</p>
+                </div>
+
+                <button onclick="openModal('login')" class="w-full py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold text-white flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-id-card"></i>
+                    <span>РД солих / Гарах</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- БАРУУН ТАЛЫН ҮНДСЭН ХЭСЭГ -->
+        <main class="flex-1 flex flex-col bg-[#F8FAFC] overflow-hidden">
+            
+            <!-- ДЭЭД ПАНЕЛЬ (HEADER) -->
+            <header class="bg-white/80 backdrop-blur-md px-6 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/70 sticky top-0 z-20">
+                <!-- Хайлт -->
+                <div class="relative flex-1 max-w-md">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input id="searchInput" type="text" placeholder="Тест, хичээл, олимпиадаар хайх..." 
+                        class="w-full bg-slate-100 hover:bg-slate-200/70 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none rounded-2xl py-2.5 pl-11 pr-4 text-sm text-slate-700 transition font-medium">
+                </div>
+
+                <!-- Баруун товчлуурууд & Профайл -->
+                <div class="flex items-center gap-2.5 sm:gap-4">
+                    <!-- Демо горим: Сурагч / Багш солих -->
+                    <button id="roleToggleBtn" onclick="toggleRole()" class="flex items-center gap-2 bg-blue-50 text-[#1B4DB8] hover:bg-blue-100 border border-blue-200/60 px-3.5 py-2 rounded-xl text-xs font-bold transition shadow-sm">
+                        <i class="fa-solid fa-user-graduate" id="roleIcon"></i>
+                        <span id="roleLabel">Сурагч (11-р анги)</span>
+                    </button>
+
+                    <button onclick="showToast('Мэдэгдэл: Баян-Өлгий аймгийн Математикийн олимпиадын бүртгэл нээгдлээ!')" class="relative w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition flex items-center justify-center">
+                        <i class="fa-regular fa-bell text-base"></i>
+                        <span class="absolute top-2 right-2.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>
+                    </button>
+
+                    <button onclick="openModal('about')" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition flex items-center justify-center" title="Платформын тухай">
+                        <i class="fa-regular fa-circle-question text-base"></i>
+                    </button>
+
+                    <!-- Профайл -->
+                    <div class="flex items-center gap-3 pl-3 border-l border-slate-200 cursor-pointer" onclick="openModal('qr')">
+                        <div class="text-right hidden sm:block">
+                            <p class="text-xs font-extrabold text-slate-800 leading-none">Ерболат А.</p>
+                            <p class="text-[10px] font-semibold text-blue-600 mt-1" id="userRdDisplay">РД: ХУ08241512</p>
+                        </div>
+                        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-extrabold flex items-center justify-center text-sm shadow-md shadow-blue-500/25">
+                            Е
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- КОНТЕНТ ХЭСЭГ -->
+            <div class="flex-1 overflow-y-auto p-6 sm:p-8 space-y-8" id="contentArea">
+                
+                <!-- 1. НҮҮР ХУУДАС (DASHBOARD) -->
+                <section id="tab-dashboard" class="tab-section fade-in space-y-8">
+                    <!-- Гарчиг -->
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Миний Кабинет <span class="text-[#1B4DB8]">.</span></h2>
+                            <p class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Өнөөдөр өөрийгөө сорих <span class="text-[#1B4DB8] font-bold">5 идэвхтэй тест</span> байна.</p>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <button onclick="openModal('createTest')" id="teacherCreateBtn" class="hidden bg-[#1B4DB8] text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-blue-700 transition flex items-center gap-2 shadow-lg shadow-blue-500/25">
+                                <i class="fa-solid fa-plus"></i> Шинэ тест үүсгэх
+                            </button>
+                            <button onclick="openModal('examMode')" class="bg-amber-50 text-amber-700 border border-amber-200 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-amber-100 transition flex items-center gap-2">
+                                <i class="fa-solid fa-lock"></i> Шалгалтын хамгаалалт
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ШУУРХАЙ ХАНДАХ ХАВТАСНУУД (1-р зураг шиг Quick Access) -->
+                    <div>
+                        <h3 class="text-[11px] font-extrabold text-slate-400 tracking-widest uppercase mb-6">ШУУРХАЙ ХАНДАЛТ</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-2">
+                            
+                            <!-- Хавтас 1 (Цэнхэр) -->
+                            <div onclick="switchTab('tests')" class="folder-card bg-gradient-to-br from-[#1B4DB8] to-[#2563EB] text-white rounded-2xl p-5 shadow-xl cursor-pointer flex flex-col justify-between min-h-[160px]">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-blue-200">ИДЭВХТЭЙ ТЕСТ</span>
+                                    <span class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i></span>
+                                </div>
+                                <div class="flex -space-x-2 my-2">
+                                    <span class="w-9 h-9 rounded-full bg-white/20 border-2 border-[#1B4DB8] flex items-center justify-center text-xs"><i class="fa-solid fa-calculator"></i></span>
+                                    <span class="w-9 h-9 rounded-full bg-white/20 border-2 border-[#1B4DB8] flex items-center justify-center text-xs"><i class="fa-solid fa-atom"></i></span>
+                                    <span class="w-9 h-9 rounded-full bg-white/20 border-2 border-[#1B4DB8] flex items-center justify-center text-xs"><i class="fa-solid fa-code"></i></span>
+                                </div>
+                                <div>
+                                    <p class="font-extrabold text-base">Хичээлийн тестүүд</p>
+                                    <p class="text-[11px] text-blue-200">6–12-р ангийн бүх сурагчдад</p>
+                                </div>
+                            </div>
+
+                            <!-- Хавтас 2 (QR Код) -->
+                            <div onclick="openModal('qr')" class="folder-card bg-white border border-slate-200/80 text-slate-800 rounded-2xl p-5 shadow-sm cursor-pointer flex flex-col justify-between min-h-[160px]">
+                                <div>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">АНГИЙН БАГШИД</span>
+                                    <div class="w-11 h-11 rounded-2xl bg-blue-50 text-[#1B4DB8] flex items-center justify-center text-xl mt-3">
+                                        <i class="fa-solid fa-qrcode"></i>
+                                    </div>
+                                </div>
+                                <div>
+                                    <p class="font-extrabold text-base text-slate-900">Миний QR Код</p>
+                                    <p class="text-[11px] text-slate-400">Дүн оруулах нууц түлхүүр</p>
+                                </div>
+                            </div>
+
+                            <!-- Хавтас 3 (Өрсөлдөөн) -->
+                            <div onclick="switchTab('duel')" class="folder-card bg-white border border-slate-200/80 text-slate-800 rounded-2xl p-5 shadow-sm cursor-pointer flex flex-col justify-between min-h-[160px]">
+                                <div>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">ДУЭЛЬ & ӨРСӨЛДӨӨН</span>
+                                    <div class="flex -space-x-2 mt-3">
+                                        <span class="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 border-2 border-white flex items-center justify-center text-xs font-extrabold">А</span>
+                                        <span class="w-9 h-9 rounded-full bg-purple-100 text-purple-700 border-2 border-white flex items-center justify-center text-xs font-extrabold">Б</span>
+                                        <span class="w-9 h-9 rounded-full bg-amber-100 text-amber-700 border-2 border-white flex items-center justify-center text-xs font-extrabold">+8</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <p class="font-extrabold text-base text-slate-900">1 vs 1 Тест Дуэль</p>
+                                    <p class="text-[11px] text-slate-400">Найзтайгаа хурдаар өрсөлд</p>
+                                </div>
+                            </div>
+
+                            <!-- Хавтас 4 (Олимпиад) -->
+                            <div onclick="switchTab('olympiad')" class="folder-card bg-white border border-slate-200/80 text-slate-800 rounded-2xl p-5 shadow-sm cursor-pointer flex flex-col justify-between min-h-[160px]">
+                                <div class="flex items-start justify-between">
+                                    <span class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                                        <i class="fa-solid fa-trophy"></i>
+                                    </span>
+                                    <span class="text-[10px] font-extrabold bg-rose-50 text-rose-600 px-2.5 py-1 rounded-full">АЙМГИЙН</span>
+                                </div>
+                                <div>
+                                    <p class="font-extrabold text-base text-slate-900 leading-snug">Баян-Өлгий Олимпиад</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Бүртгэл нээлттэй • 2027</p>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- BENTO GRID: БҮХ ТЕСТҮҮД + ЖИЖИГ ГРАФИК -->
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                        <!-- Хүснэгт (1-р зураг шиг All Files) -->
+                        <div class="xl:col-span-2 bg-white rounded-3xl border border-slate-200/70 p-6 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-xs font-extrabold text-slate-400 tracking-widest uppercase">БҮХ ТЕСТ & ШАЛГАЛТУУД</h3>
+                                <button onclick="switchTab('tests')" class="text-xs font-bold text-[#1B4DB8] hover:underline">Бүгдийг харах</button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="text-[10px] font-extrabold text-slate-400 uppercase border-b border-slate-100">
+                                            <th class="py-3 pr-3">ТЕСТИЙН НЭР</th>
+                                            <th class="py-3 px-3">БАГШ</th>
+                                            <th class="py-3 px-3">АНГИ / ХУГАЦАА</th>
+                                            <th class="py-3 px-3">ТӨЛӨВ</th>
+                                            <th class="py-3 pl-3 text-right">ҮЙЛДЭЛ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="testsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Хувийн ахиц график (Chart.js) -->
+                        <div class="bg-white rounded-3xl border border-slate-200/70 p-6 shadow-sm flex flex-col justify-between">
+                            <div class="flex items-center justify-between mb-2">
+                                <div>
+                                    <h3 class="text-xs font-extrabold text-slate-400 tracking-widest uppercase">АХИЦ ДЭВШИЛ</h3>
+                                    <p class="text-lg font-extrabold text-slate-900 mt-0.5">Дундаж: <span class="text-[#1B4DB8]">92.4%</span></p>
+                                </div>
+                                <span class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs font-bold"><i class="fa-solid fa-lock"></i></span>
+                            </div>
+                            <div class="h-[190px] w-full mt-2">
+                                <canvas id="progressChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. ТЕСТ & ШАЛГАЛТ ХЭСЭГ -->
+                <section id="tab-tests" class="tab-section hidden fade-in space-y-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <h2 class="text-2xl font-extrabold text-slate-900">Тест & Шалгалтууд</h2>
+                        <div class="flex gap-2 bg-white p-1.5 rounded-2xl border border-slate-200">
+                            <button onclick="filterTests('all')" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#1B4DB8] text-white">Бүгд</button>
+                            <button onclick="filterTests('exam')" class="px-4 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Шалгалт</button>
+                            <button onclick="filterTests('practice')" class="px-4 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Өөрийгөө сорих</button>
+                        </div>
+                    </div>
+                    <div id="testsCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+                </section>
+
+                <!-- 3. ӨРСӨЛДӨӨН (DUEL 1v1) -->
+                <section id="tab-duel" class="tab-section hidden fade-in space-y-6">
+                    <div class="bg-gradient-to-r from-[#1B4DB8] via-blue-600 to-indigo-600 rounded-3xl p-7 sm:p-9 text-white flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl">
+                        <div class="space-y-2.5 text-center sm:text-left">
+                            <span class="inline-block bg-white/20 backdrop-blur-md text-[10px] font-extrabold tracking-widest px-3.5 py-1 rounded-full">1 vs 1 ОЮУНЫ ӨРСӨЛДӨӨН</span>
+                            <h2 class="text-2xl sm:text-3xl font-extrabold">Нэг нэгэнтэйгээ өрсөлдөөрэй!</h2>
+                            <p class="text-blue-100 text-sm max-w-md">Мэдлэгээ шалгаж, ангийнхаа болон аймгийнхаа сурагчидтай хурд хүчээ сорь.</p>
+                        </div>
+                        <button onclick="startQuiz('Математикийн 1v1 Өрсөлдөөн', true)" class="bg-white text-[#1B4DB8] font-extrabold px-7 py-3.5 rounded-2xl shadow-lg hover:bg-blue-50 transition shrink-0">
+                            <i class="fa-solid fa-bolt mr-2"></i>Өрсөлдөөн эхлүүлэх
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div class="bg-white border border-slate-200 rounded-2xl p-5 flex items-center justify-between shadow-sm">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-lg">А</div>
+                                <div>
+                                    <p class="font-extrabold text-slate-900">Айдос Т. (11А анги)</p>
+                                    <p class="text-xs text-slate-500">Хичээл: Физик • 10 асуулт</p>
+                                </div>
+                            </div>
+                            <button onclick="startQuiz('Физик Дуэль (Айдостой)', true)" class="bg-[#1B4DB8] text-white text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-blue-700 transition">Зөвшөөрөх</button>
+                        </div>
+
+                        <div class="bg-white border border-slate-200 rounded-2xl p-5 flex items-center justify-between shadow-sm">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center font-extrabold text-lg">Н</div>
+                                <div>
+                                    <p class="font-extrabold text-slate-900">Нұрсұлтан Қ. (10Б анги)</p>
+                                    <p class="text-xs text-slate-500">Хичээл: Англи хэл • 10 асуулт</p>
+                                </div>
+                            </div>
+                            <button onclick="startQuiz('Англи хэлний Дуэль', true)" class="bg-[#1B4DB8] text-white text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-blue-700 transition">Зөвшөөрөх</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. БАЯН-ӨЛГИЙ ОЛИМПИАДУУД -->
+                <section id="tab-olympiad" class="tab-section hidden fade-in space-y-6">
+                    <h2 class="text-2xl font-extrabold text-slate-900">Баян-Өлгий Аймгийн Олимпиадууд</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between hover:border-blue-300 transition">
+                            <div>
+                                <div class="flex items-center justify-between mb-4">
+                                    <span class="bg-blue-50 text-[#1B4DB8] text-[10px] font-extrabold px-3 py-1 rounded-full">АЙМГИЙН ШАТ</span>
+                                    <span class="text-xs font-semibold text-slate-400"><i class="fa-regular fa-calendar mr-1"></i>2027.01.25</span>
+                                </div>
+                                <h3 class="text-lg font-extrabold text-slate-900">Математикийн аймгийн олимпиад</h3>
+                                <p class="text-sm text-slate-500 mt-2">Баян-Өлгий аймгийн 6–12-р ангийн сурагчдад нээлттэй. Байршил: Өлгий хот, 1-р сургууль.</p>
+                            </div>
+                            <button onclick="showToast('Амжилттай бүртгэгдлээ! Таны QR кодонд урилга очсон.')" class="mt-6 w-full bg-[#1B4DB8] text-white font-bold py-3 rounded-xl text-sm hover:bg-blue-700 transition">
+                                Олимпиадад бүртгүүлэх
+                            </button>
+                        </div>
+
+                        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between hover:border-blue-300 transition">
+                            <div>
+                                <div class="flex items-center justify-between mb-4">
+                                    <span class="bg-amber-50 text-amber-700 text-[10px] font-extrabold px-3 py-1 rounded-full">УДАХГҮЙ</span>
+                                    <span class="text-xs font-semibold text-slate-400"><i class="fa-regular fa-calendar mr-1"></i>2027.02.10</span>
+                                </div>
+                                <h3 class="text-lg font-extrabold text-slate-900">Мэдээлэл зүй & Програмчлалын олимпиад</h3>
+                                <p class="text-sm text-slate-500 mt-2">Python болон C++ хэл дээрх алгоритмын бодлогууд. 9–12-р ангийн сурагчид оролцоно.</p>
+                            </div>
+                            <button onclick="showToast('Сануулга нэмэгдлээ!')" class="mt-6 w-full bg-slate-100 text-slate-700 font-bold py-3 rounded-xl text-sm hover:bg-slate-200 transition">
+                                Сануулга авах
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5. ТЕСТИЙН ЧАТ -->
+                <section id="tab-chat" class="tab-section hidden fade-in flex flex-col h-[520px] bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
+                    <div class="bg-blue-50 border border-blue-100 text-[#1B4DB8] px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2.5 mb-4">
+                        <i class="fa-solid fa-circle-info text-base"></i>
+                        <span>Анхаар: Энэ чатыг ашиглан <strong>ЗӨВХӨН тестийн тухай</strong> асуулт хариулт солилцоно.</span>
+                    </div>
+
+                    <div id="chatMessages" class="flex-1 bg-slate-50 rounded-2xl p-4 overflow-y-auto space-y-3 mb-4">
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-8 h-8 rounded-xl bg-[#1B4DB8] text-white text-xs font-bold flex items-center justify-center shrink-0">Б</div>
+                            <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-4 py-2.5 text-sm shadow-sm">
+                                <p class="font-extrabold text-xs text-[#1B4DB8] mb-0.5">Багш (Бақытбек)</p>
+                                <p class="text-slate-700">11-р ангийн Математикийн тестийн 4-р бодлогын талаар асуух зүйл байвал энд бичээрэй.</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start gap-2.5 flex-row-reverse">
+                            <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">Е</div>
+                            <div class="bg-[#1B4DB8] text-white rounded-2xl rounded-tr-none px-4 py-2.5 text-sm shadow-sm">
+                                <p class="font-bold text-xs text-blue-200 mb-0.5">Би</p>
+                                <p>Дискриминант сөрөг гарвал бодит шийдгүй гэж сонгох уу?</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <form id="chatForm" class="flex gap-2.5">
+                        <input id="chatInput" type="text" placeholder="Зөвхөн тестийн тухай асуултаа бичнэ үү..." class="flex-1 bg-slate-100 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none rounded-2xl px-4 py-3 text-sm transition font-medium">
+                        <button type="submit" class="bg-[#1B4DB8] text-white font-bold px-6 rounded-2xl hover:bg-blue-700 transition">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </form>
+                </section>
+
+                <!-- 6. МИНИЙ ДҮН (PRIVATE) -->
+                <section id="tab-grades" class="tab-section hidden fade-in space-y-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-2xl font-extrabold text-slate-900">Миний Дүн & Чансаа</h2>
+                            <p class="text-xs text-slate-500 mt-1"><i class="fa-solid fa-lock text-emerald-500 mr-1"></i>Бүх мэдээлэл болон шалгалтын дүн <strong>зөвхөн танд (эзэндээ)</strong> харагдана.</p>
+                        </div>
+                        <button onclick="openModal('qr')" class="bg-blue-50 text-[#1B4DB8] px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-blue-100 transition">
+                            <i class="fa-solid fa-qrcode mr-1.5"></i>Багшид QR үзүүлэх
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                            <p class="text-xs font-extrabold text-slate-400 uppercase">Дундаж оноо</p>
+                            <p class="text-3xl font-extrabold text-[#1B4DB8] mt-1.5">92.4%</p>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                            <p class="text-xs font-extrabold text-slate-400 uppercase">Өгсөн тестүүд</p>
+                            <p class="text-3xl font-extrabold text-emerald-600 mt-1.5">28</p>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                            <p class="text-xs font-extrabold text-slate-400 uppercase">Хувийн чансаа</p>
+                            <p class="text-3xl font-extrabold text-amber-600 mt-1.5">#12</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-[10px] font-extrabold text-slate-400 uppercase">
+                                <tr>
+                                    <th class="py-3.5 px-5">ХИЧЭЭЛ / ТЕСТ</th>
+                                    <th class="py-3.5 px-5">ОГНОО</th>
+                                    <th class="py-3.5 px-5">ДҮН ОРУУЛСАН</th>
+                                    <th class="py-3.5 px-5 text-right">ОНОО</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr>
+                                    <td class="py-3.5 px-5 font-bold text-slate-800">Математик (Улирлын шалгалт)</td>
+                                    <td class="py-3.5 px-5 text-slate-500">2026.12.18</td>
+                                    <td class="py-3.5 px-5 text-slate-500">QR-аар (Бақытбек б.)</td>
+                                    <td class="py-3.5 px-5 text-right font-extrabold text-emerald-600">95 / 100</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-3.5 px-5 font-bold text-slate-800">Физик (Механик)</td>
+                                    <td class="py-3.5 px-5 text-slate-500">2026.12.14</td>
+                                    <td class="py-3.5 px-5 text-slate-500">Автомат систем</td>
+                                    <td class="py-3.5 px-5 text-right font-extrabold text-blue-600">89 / 100</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-3.5 px-5 font-bold text-slate-800">Англи хэл (Grammar Test)</td>
+                                    <td class="py-3.5 px-5 text-slate-500">2026.12.10</td>
+                                    <td class="py-3.5 px-5 text-slate-500">QR-аар (Айгүл б.)</td>
+                                    <td class="py-3.5 px-5 text-right font-extrabold text-emerald-600">93 / 100</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- УНИВЕРСАЛ МОДАЛ -->
+    <div id="actionModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl fade-in relative">
+            <button onclick="closeModal()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <!-- ТОАСТ МЭДЭГДЭЛ -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-bold px-5 py-3.5 rounded-2xl shadow-2xl hidden items-center gap-2.5">
+        <i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i>
+        <span id="toastText"></span>
+    </div>
+
+    <script>
+        const testsData = [
+            { id: 1, title: 'Математик: Уламжлал ба интеграл', teacher: 'Бақытбек б.', grade: '11-р анги • 45 мин', status: 'Шалгалт', type: 'exam', icon: 'fa-calculator', color: 'blue' },
+            { id: 2, title: 'Физик: Ньютоны хуулиуд', teacher: 'Сәуле б.', grade: '10-р анги • 30 мин', status: 'Идэвхтэй', type: 'practice', icon: 'fa-atom', color: 'emerald' },
+            { id: 3, title: 'Монгол хэл ба уран зохиол', teacher: 'Батболд б.', grade: '9-р анги • 40 мин', status: 'Идэвхтэй', type: 'practice', icon: 'fa-book-open', color: 'purple' },
+            { id: 4, title: 'Мэдээлэл зүй: Python үндэс', teacher: 'Нұрлан б.', grade: '11-р анги • 60 мин', status: 'Шалгалт', type: 'exam', icon: 'fa-code', color: 'amber' },
+            { id: 5, title: 'Англи хэл: IELTS Reading Mock', teacher: 'Айгүл б.', grade: '12-р анги • 45 мин', status: 'Дууссан', type: 'practice', icon: 'fa-language', color: 'rose' }
+        ];
+
+        let currentRole = 'student';
+
+        function renderTests(filter = 'all', query = '') {
+            const tbody = document.getElementById('testsTableBody');
+            const grid = document.getElementById('testsCardsGrid');
+            tbody.innerHTML = '';
+            grid.innerHTML = '';
+
+            testsData.filter(t => (filter === 'all' || t.type === filter) && (t.title.toLowerCase().includes(query.toLowerCase()) || t.teacher.toLowerCase().includes(query.toLowerCase()))).forEach(t => {
+                const badge = t.type === 'exam' ? 'bg-rose-50 text-rose-600' : (t.status === 'Дууссан' ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-600');
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-blue-50/50 transition">
+                        <td class="py-3.5 pr-3 flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-xl bg-${t.color}-100 text-${t.color}-600 flex items-center justify-center shrink-0"><i class="fa-solid ${t.icon}"></i></span>
+                            <span class="font-bold text-slate-800">${t.title}</span>
+                        </td>
+                        <td class="py-3.5 px-3 text-slate-500 font-medium">${t.teacher}</td>
+                        <td class="py-3.5 px-3 text-slate-500 font-medium">${t.grade}</td>
+                        <td class="py-3.5 px-3"><span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full ${badge}">${t.status}</span></td>
+                        <td class="py-3.5 pl-3 text-right">
+                            <button onclick="startQuiz('${t.title}', ${t.type === 'exam'})" class="text-xs font-bold text-[#1B4DB8] bg-blue-50 hover:bg-[#1B4DB8] hover:text-white px-3.5 py-1.5 rounded-xl transition">Эхлэх</button>
+                        </td>
+                    </tr>`;
+
+                grid.innerHTML += `
+                    <div class="bg-white border border-slate-200/80 hover:shadow-lg rounded-3xl p-5 transition flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-3.5">
+                                <span class="w-11 h-11 rounded-2xl bg-${t.color}-100 text-${t.color}-600 flex items-center justify-center text-lg"><i class="fa-solid ${t.icon}"></i></span>
+                                <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full ${badge}">${t.status}</span>
+                            </div>
+                            <h3 class="font-extrabold text-slate-900 leading-snug">${t.title}</h3>
+                            <p class="text-xs text-slate-500 mt-1.5 font-medium">${t.teacher} • ${t.grade}</p>
+                        </div>
+                        <button onclick="startQuiz('${t.title}', ${t.type === 'exam'})" class="mt-5 w-full bg-[#1B4DB8] text-white text-xs font-bold py-3 rounded-xl hover:bg-blue-700 transition">
+                            ${t.type === 'exam' ? '<i class="fa-solid fa-lock mr-1.5"></i>Шалгалт эхлүүлэх' : 'Тест өгөх'}
+                        </button>
+                    </div>`;
+            });
+        }
+
+        function filterTests(type) { renderTests(type, document.getElementById('searchInput').value); }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
+            document.querySelectorAll('.nav-btn').forEach(b => {
+                b.className = b.dataset.tab === tabId
+                    ? 'nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-semibold glass-pill text-white transition'
+                    : 'nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium text-blue-100 hover:bg-white/10 transition';
+            });
+            document.getElementById('sidebar').classList.add('-translate-x-full');
+        }
+
+        document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+        document.getElementById('mobileMenuBtn').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('-translate-x-full'));
+        document.getElementById('searchInput').addEventListener('input', e => renderTests('all', e.target.value));
+
+        function toggleRole() {
+            const label = document.getElementById('roleLabel');
+            const icon = document.getElementById('roleIcon');
+            const btn = document.getElementById('teacherCreateBtn');
+            if (currentRole === 'student') {
+                currentRole = 'teacher';
+                label.textContent = 'Багш (Админ)';
+                icon.className = 'fa-solid fa-chalkboard-user';
+                btn.classList.remove('hidden');
+                showToast('Багш горим идэвхжлээ: Шинэ тест үүсгэж болно!');
+            } else {
+                currentRole = 'student';
+                label.textContent = 'Сурагч (11-р анги)';
+                icon.className = 'fa-solid fa-user-graduate';
+                btn.classList.add('hidden');
+                showToast('Сурагч горимд шилжлээ.');
+            }
+        }
+
+        function openModal(type) {
+            const m = document.getElementById('actionModal');
+            const b = document.getElementById('modalBody');
+            m.classList.remove('hidden'); m.classList.add('flex');
+
+            if (type === 'qr') {
+                b.innerHTML = `
+                    <div class="text-center space-y-4">
+                        <div class="w-12 h-12 mx-auto rounded-2xl bg-blue-50 text-[#1B4DB8] flex items-center justify-center text-xl"><i class="fa-solid fa-qrcode"></i></div>
+                        <div>
+                            <h3 class="text-lg font-extrabold text-slate-900">Миний Хувийн QR Код</h3>
+                            <p class="text-xs text-slate-500 mt-1">РД-аар үнэн зөв үүсгэгдсэн. Зөвхөн багш нар дүн оруулах боломжтой.</p>
+                        </div>
+                        <div class="bg-slate-50 p-6 rounded-3xl border border-slate-200 inline-block">
+                            <svg class="w-40 h-40 mx-auto text-[#1B4DB8]" viewBox="0 0 100 100" fill="currentColor">
+                                <path d="M5,5 h30 v30 h-30 z M10,10 v20 h20 v-20 z M15,15 h10 v10 h-10 z"/>
+                                <path d="M65,5 h30 v30 h-30 z M70,10 v20 h20 v-20 z M75,15 h10 v10 h-10 z"/>
+                                <path d="M5,65 h30 v30 h-30 z M10,70 v20 h20 v-20 z M15,75 h10 v10 h-10 z"/>
+                                <rect x="42" y="10" width="8" height="8"/><rect x="42" y="25" width="16" height="8"/>
+                                <rect x="42" y="42" width="16" height="16"/><rect x="65" y="42" width="8" height="16"/>
+                                <rect x="80" y="42" width="15" height="8"/><rect x="42" y="65" width="12" height="12"/>
+                                <rect x="65" y="65" width="25" height="10"/><rect x="65" y="82" width="10" height="13"/>
+                                <rect x="82" y="82" width="13" height="13"/><rect x="10" y="45" width="15" height="10"/>
+                            </svg>
+                        </div>
+                        <p class="text-[11px] text-emerald-600 font-bold"><i class="fa-solid fa-lock mr-1"></i>Бүх мэдээлэл Private</p>
+                    </div>`;
+            } else if (type === 'login') {
+                b.innerHTML = `
+                    <div class="space-y-4">
+                        <h3 class="text-lg font-extrabold text-[#1B4DB8]">РД-аар нэвтрэх</h3>
+                        <p class="text-xs text-slate-500">Нэвтрэх нэрийн үнэн зөв байдлыг шүүхийн тулд Регистрийн дугаараар нэвтэрнэ.</p>
+                        <input id="rdInput" type="text" placeholder="Жишээ: ХУ08241512" class="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        <button onclick="updateRd()" class="w-full bg-[#1B4DB8] text-white font-bold py-3 rounded-xl text-sm hover:bg-blue-700 transition">Нэвтрэх & QR үүсгэх</button>
+                    </div>`;
+            } else if (type === 'examMode') {
+                b.innerHTML = `
+                    <div class="text-center space-y-4">
+                        <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-2xl"><i class="fa-solid fa-shield-halved"></i></div>
+                        <h3 class="text-lg font-extrabold text-slate-900">Шалгалтын хамгаалалт</h3>
+                        <p class="text-sm text-slate-500">Шалгалтын үед <strong>бусад апп-д орохыг хориглосон</strong> байна. Хэрэв цонх солигдвол багшид анхааруулга очно.</p>
+                        <button onclick="closeModal(); showToast('Хамгаалалт бэлэн!')" class="w-full bg-[#1B4DB8] text-white font-bold py-3 rounded-xl text-sm">Ойлголоо</button>
+                    </div>`;
+            } else if (type === 'createTest') {
+                b.innerHTML = `
+                    <div class="space-y-4">
+                        <h3 class="text-lg font-extrabold text-[#1B4DB8]">Шинэ тест үүсгэх (Багш)</h3>
+                        <input id="newTestTitle" type="text" placeholder="Тестийн нэр (Жишээ: Геометр)" class="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                        <input id="newTestGrade" type="text" placeholder="Анги ба хугацаа (Жишээ: 10-р анги • 30 мин)" class="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                        <button onclick="addNewTest()" class="w-full bg-[#1B4DB8] text-white font-bold py-3 rounded-xl text-sm">Нийтлэх</button>
+                    </div>`;
+            } else if (type === 'about') {
+                b.innerHTML = `
+                    <div class="space-y-3 text-sm text-slate-600">
+                        <h3 class="text-lg font-extrabold text-[#1B4DB8]">Хэн хэрэглэж чадах вэ?</h3>
+                        <ul class="list-disc pl-5 space-y-1.5">
+                            <li><strong>Сургуульд хичээл ордог багш нар</strong></li>
+                            <li><strong>6–12-р ангийн бүх сурагчид</strong></li>
+                            <li><strong>Хэрэгтэй үед боловсролын хорооныхон</strong></li>
+                        </ul>
+                    </div>`;
+            }
+        }
+
+        function updateRd() {
+            const val = document.getElementById('rdInput').value.trim();
+            if (val.length < 4) return showToast('РД-аа зөв оруулна уу!');
+            document.getElementById('userRdDisplay').textContent = 'РД: ' + val.toUpperCase();
+            closeModal(); showToast('РД баталгаажлаа! QR код шинэчлэгдлээ.');
+        }
+
+        function addNewTest() {
+            const title = document.getElementById('newTestTitle').value.trim();
+            const grade = document.getElementById('newTestGrade').value.trim() || '11-р анги • 30 мин';
+            if (!title) return showToast('Нэрээ оруулна уу!');
+            testsData.unshift({ id: Date.now(), title, teacher: 'Та (Багш)', grade, status: 'Идэвхтэй', type: 'practice', icon: 'fa-file-lines', color: 'blue' });
+            renderTests(); closeModal(); showToast('Шинэ тест амжилттай нэмэгдлээ!');
+        }
+
+        function startQuiz(title, isProtected) {
+            const m = document.getElementById('actionModal');
+            const b = document.getElementById('modalBody');
+            m.classList.remove('hidden'); m.classList.add('flex');
+            b.innerHTML = `
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-extrabold bg-blue-100 text-[#1B4DB8] px-2.5 py-1 rounded-full">${isProtected ? 'ХАМГААЛАЛТТАЙ ГОРИМ' : 'ДАДЛАГА ТЕСТ'}</span>
+                        <span class="text-xs font-bold text-slate-400">1 / 1</span>
+                    </div>
+                    <h3 class="font-extrabold text-slate-900">${title}</h3>
+                    <p class="text-sm text-slate-700 bg-slate-50 p-4 rounded-2xl border border-slate-100 font-medium">Жишээ бодлого: 3x - 5 = 10 бол x хэд вэ?</p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="finishQuiz(false)" class="border border-slate-200 hover:border-blue-500 rounded-xl py-2.5 text-sm font-bold">A) 3</button>
+                        <button onclick="finishQuiz(false)" class="border border-slate-200 hover:border-blue-500 rounded-xl py-2.5 text-sm font-bold">B) 4</button>
+                        <button onclick="finishQuiz(true)" class="border border-slate-200 hover:border-blue-500 rounded-xl py-2.5 text-sm font-bold">C) 5</button>
+                        <button onclick="finishQuiz(false)" class="border border-slate-200 hover:border-blue-500 rounded-xl py-2.5 text-sm font-bold">D) 6</button>
+                    </div>
+                </div>`;
+        }
+
+        function finishQuiz(ok) {
+            closeModal();
+            showToast(ok ? 'Зөв хариуллаа! +10 оноо (Зөвхөн таны дүнд нэмэгдлээ)' : 'Буруу хариуллаа. Дахин оролдоорой!');
+        }
+
+        function closeModal() {
+            const m = document.getElementById('actionModal');
+            m.classList.add('hidden'); m.classList.remove('flex');
+        }
+
+        document.getElementById('chatForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const inp = document.getElementById('chatInput');
+            const text = inp.value.trim();
+            if (!text) return;
+            const box = document.getElementById('chatMessages');
+            box.innerHTML += `
+                <div class="flex items-start gap-2.5 flex-row-reverse">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">Е</div>
+                    <div class="bg-[#1B4DB8] text-white rounded-2xl rounded-tr-none px-4 py-2.5 text-sm shadow-sm">
+                        <p class="font-bold text-xs text-blue-200 mb-0.5">Би</p>
+                        <p>${text}</p>
+                    </div>
+                </div>`;
+            inp.value = ''; box.scrollTop = box.scrollHeight;
+        });
+
+        let toastTimer;
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            t.classList.remove('hidden'); t.classList.add('flex');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { t.classList.add('hidden'); t.classList.remove('flex'); }, 3200);
+        }
+
+        // Chart.js график үүсгэх
+        window.addEventListener('DOMContentLoaded', () => {
+            renderTests();
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['9-р сар', '10-р сар', '11-р сар', '12-р сар'],
+                    datasets: [{
+                        label: 'Дүн (%)',
+                        data: [82, 86, 90, 95],
+                        borderColor: '#1B4DB8',
+                        backgroundColor: 'rgba(27, 77, 184, 0.1)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#ffffff',
+                        pointBorderColor: '#1B4DB8',
+                        pointBorderWidth: 2,
+                        pointRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { min: 70, max: 100, grid: { color: '#f1f5f9' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>

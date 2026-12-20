@@ -23,7 +23,22 @@ export const SUBJECTS: Subject[] = [
   'General',
 ];
 
+export const SUBJECT_LABELS: Record<Subject, string> = {
+  Mathematics: 'Математик',
+  Physics: 'Физик',
+  Informatics: 'Мэдээлэл зүй',
+  Chemistry: 'Хими',
+  Biology: 'Биологи',
+  General: 'Ерөнхий / Хэл',
+};
+
 export const DIFFICULTIES: Difficulty[] = ['Regional', 'National', 'International'];
+
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  Regional: 'Аймгийн',
+  National: 'Улсын',
+  International: 'Олон улсын',
+};
 
 export interface UserProfile {
   uid: string;
@@ -31,6 +46,7 @@ export interface UserProfile {
   email: string;
   school: string;
   grade: string;
+  rdCode?: string;
   role: UserRole;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -135,6 +151,69 @@ export interface LeaderboardEntry {
   updatedAt: Timestamp;
 }
 
+export interface ChatMessage {
+  id: string;
+  channel: 'general';
+  senderId: string;
+  senderName: string;
+  senderRole: 'student' | 'teacher' | 'admin';
+  text: string;
+  createdAt: Timestamp;
+}
+
+export interface OlympiadRegistration {
+  id: string;
+  olympiadId: string;
+  olympiadTitle: string;
+  userId: string;
+  userName: string;
+  rdCode: string;
+  registeredAt: Timestamp;
+}
+
+export interface OlympiadEventInfo {
+  id: string;
+  badge: string;
+  badgeTone: 'blue' | 'amber';
+  date: string;
+  title: string;
+  description: string;
+  linkedSubject: Subject;
+}
+
+export const OLYMPIAD_EVENTS: OlympiadEventInfo[] = [
+  {
+    id: 'bayan_olgii_math_2027',
+    badge: 'АЙМГИЙН ШАТ',
+    badgeTone: 'blue',
+    date: '2027.01.25',
+    title: 'Математикийн аймгийн олимпиад',
+    description:
+      'Баян-Өлгий аймгийн 6–12-р ангийн сурагчдад нээлттэй. Байршил: Өлгий хот, 1-р сургууль.',
+    linkedSubject: 'Mathematics',
+  },
+  {
+    id: 'bayan_olgii_info_2027',
+    badge: 'УДАХГҮЙ',
+    badgeTone: 'amber',
+    date: '2027.02.10',
+    title: 'Мэдээлэл зүй & Програмчлалын олимпиад',
+    description:
+      'Python болон C++ хэл дээрх алгоритмын бодлогууд. 9–12-р ангийн сурагчид оролцоно.',
+    linkedSubject: 'Informatics',
+  },
+  {
+    id: 'bayan_olgii_physics_2027',
+    badge: 'АЙМГИЙН ШАТ',
+    badgeTone: 'blue',
+    date: '2027.02.24',
+    title: 'Физикийн бүсийн олимпиад',
+    description:
+      'Механик, оптик ба цахилгаан соронзон үзэгдлийн онол болон бодлогын шалгалт.',
+    linkedSubject: 'Physics',
+  },
+];
+
 export interface GradingSummary {
   score: number;
   maxScore: number;
@@ -146,18 +225,11 @@ export interface GradingSummary {
 }
 
 export type AppView =
-  | 'overview'
-  | 'exams'
-  | 'quizzes'
+  | 'dashboard'
+  | 'tests'
+  | 'duel'
+  | 'olympiad'
+  | 'chat'
+  | 'grades'
   | 'builder'
-  | 'results'
-  | 'leaderboard'
   | 'review';
-
-export const SUBJECT_IMAGES: Partial<Record<Subject, string>> = {
-  Mathematics: '/src/assets/images/subject_mathematics_1797752662508.jpg',
-  Physics: '/src/assets/images/subject_physics_1797752663333.jpg',
-  Informatics: '/src/assets/images/subject_informatics_1797752663208.jpg',
-};
-
-export const HERO_IMAGE = '/src/assets/images/hero_olympiad_hall_1797752661963.jpg';

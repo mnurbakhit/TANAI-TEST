@@ -20,11 +20,42 @@
         "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
         "school": { "type": "string", "minLength": 0, "maxLength": 120 },
         "grade": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "rdCode": { "type": "string", "minLength": 0, "maxLength": 32 },
         "role": { "type": "string", "enum": ["student", "admin"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "school", "grade", "role", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "Test Chat Message",
+      "description": "Public test Q&A chat message among authenticated users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["general"] },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channel", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "OlympiadRegistration": {
+      "title": "Olympiad Registration",
+      "description": "Student registration record for an Olympiad event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "olympiadId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "olympiadTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rdCode": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "registeredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "olympiadId", "olympiadTitle", "userId", "userName", "rdCode", "registeredAt"]
     },
     "Quiz": {
       "title": "Quiz or Olympiad Exam",
@@ -232,6 +263,14 @@
     "/seedMeta/{metaId}": {
       "schema": { "$ref": "#/entities/SeedMeta" },
       "description": "One-time sample Olympiad pack seed flag."
+    },
+    "/chatMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time test discussion chat messages."
+    },
+    "/olympiadRegistrations/{regId}": {
+      "schema": { "$ref": "#/entities/OlympiadRegistration" },
+      "description": "Olympiad event registrations per student."
     }
   }
 }
